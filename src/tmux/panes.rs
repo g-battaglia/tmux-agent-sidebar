@@ -1,21 +1,46 @@
 use super::commands::{display_message, run_tmux};
 
+/// Pane geometry and shared filters sampled in one tmux round trip.
+pub(crate) struct SidebarContext {
+    /// Active pane, active window, width and height in terminal cells.
+    pub(crate) pane: (bool, bool, u16, u16),
+    /// Server-wide status and repo labels, only present in synchronized mode.
+    pub(crate) filters: Option<(String, String)>,
+}
+
+/// Keep the public geometry query compatible with existing callers.
 pub fn get_sidebar_pane_info(tmux_pane: &str) -> (bool, bool, u16, u16) {
-    let out = display_message(
+    sidebar_context(tmux_pane).map_or((false, false, 28, 24), |context| context.pane)
+}
+
+/// Include shared filters in the existing focus poll, even in detached sessions.
+pub(crate) fn sidebar_context(tmux_pane: &str) -> Option<SidebarContext> {
+    let out = run_tmux(&[
+        "display-message",
+        "-t",
         tmux_pane,
-        "#{pane_active} #{window_active} #{pane_width} #{pane_height}",
+        "-p",
+        "#{pane_active}|#{window_active}|#{pane_width}|#{pane_height}|#{@sidebar_sync}|#{@sidebar_filter}|#{@sidebar_repo_filter}",
+    ])?;
+    parse_context(out.trim_end_matches('\n'))
+}
+
+/// The repository name is the last field so spaces and pipes survive verbatim.
+fn parse_context(output: &str) -> Option<SidebarContext> {
+    let mut fields = output.splitn(7, '|');
+    let pane = (
+        fields.next()? == "1",
+        fields.next()? == "1",
+        fields.next()?.parse().ok()?,
+        fields.next()?.parse().ok()?,
     );
-    let parts: Vec<&str> = out.splitn(4, ' ').collect();
-    if parts.len() >= 4 {
-        (
-            parts[0] == "1",
-            parts[1] == "1",
-            parts[2].parse().unwrap_or(28),
-            parts[3].parse().unwrap_or(24),
-        )
-    } else {
-        (false, false, 28, 24)
-    }
+    let sync = fields.next()? == "on";
+    let status = fields.next()?;
+    let repo = fields.next()?;
+    Some(SidebarContext {
+        pane,
+        filters: sync.then(|| (status.to_owned(), repo.to_owned())),
+    })
 }
 
 pub fn get_pane_path(pane_id: &str) -> Option<String> {
@@ -80,6 +105,24 @@ pub fn focused_pane_path(sidebar_pane: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A hidden window still receives both filters, without truncating repository names.
+    #[test]
+    fn parses_shared_filters_in_background_windows() {
+        let context = parse_context("0|0|37|52|on|running|alpha | beta").unwrap();
+        assert_eq!(context.pane, (false, false, 37, 52));
+        assert_eq!(
+            context.filters,
+            Some(("running".into(), "alpha | beta".into()))
+        );
+        assert!(
+            parse_context("1|1|37|52|off|idle|other")
+                .unwrap()
+                .filters
+                .is_none()
+        );
+        assert!(parse_context("").is_none());
+    }
 
     #[test]
     fn pick_active_pane_returns_active_non_sidebar() {

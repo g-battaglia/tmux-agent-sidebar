@@ -6,11 +6,13 @@ use crate::tmux;
 use super::filter::{RepoFilter, StatusFilter};
 
 /// State shared across all sidebar instances via tmux global variables.
-/// Synced from tmux at startup and on pane focus change (SIGUSR1).
+/// In synchronized mode filters also follow every focus/refresh poll.
 pub struct GlobalState {
     pub status_filter: StatusFilter,
     pub selected_pane_row: usize,
     pub repo_filter: RepoFilter,
+    /// Never let an incomplete local snapshot clear another window's selection.
+    pub(crate) sync_enabled: bool,
     /// Last filter value successfully written to tmux.
     last_saved_filter: StatusFilter,
     /// Last cursor value successfully written to tmux.
@@ -33,6 +35,7 @@ impl GlobalState {
             status_filter: StatusFilter::All,
             selected_pane_row: 0,
             repo_filter: RepoFilter::All,
+            sync_enabled: false,
             last_saved_filter: StatusFilter::All,
             last_saved_cursor: 0,
             last_saved_repo_filter: RepoFilter::All,
@@ -113,6 +116,18 @@ impl GlobalState {
         {
             self.last_saved_repo_filter = self.repo_filter.clone();
         }
+    }
+
+    /// Follow the shared filters without disturbing this window's pending cursor save.
+    pub(crate) fn sync_filters(&mut self, filters: Option<(String, String)>) {
+        self.sync_enabled = filters.is_some();
+        let Some((status, repo)) = filters else {
+            return;
+        };
+        self.status_filter = StatusFilter::from_label(&status);
+        self.last_saved_filter = self.status_filter;
+        self.repo_filter = RepoFilter::from_label(&repo);
+        self.last_saved_repo_filter.clone_from(&self.repo_filter);
     }
 
     /// Load all global state from tmux variables.

@@ -160,13 +160,17 @@ impl AppState {
     /// Returns whether the sidebar's window is the active tmux window.
     pub fn refresh(&mut self) -> bool {
         self.refresh_now();
-        let (focused, window_active, _, _) = tmux::get_sidebar_pane_info(&self.tmux_pane);
+        let Some(context) = tmux::sidebar_context(&self.tmux_pane) else {
+            return false;
+        };
+        let (focused, window_active, _, _) = context.pane;
         // A failed tmux/ps read isn't evidence that every agent has exited.
         let Some((mut sessions, mut process_snapshot)) =
             tmux::query_sessions_with_process_snapshot()
         else {
             return window_active;
         };
+        self.global.sync_filters(context.filters);
         self.sweep_dead_bg_shells_if_due(&mut sessions, &mut process_snapshot);
         if let Some(confirmed_dead_panes) =
             self.refresh_port_data(&sessions, process_snapshot.as_ref())
@@ -902,12 +906,14 @@ mod tests {
     // not immediately clear a pane's `@pane_agent` metadata. Only a
     // second consecutive miss should do that.
 
+    /// Seed a pane whose process tree is supplied by a test snapshot.
     fn agent_pane(id: &str, pid: u32) -> PaneInfo {
         let mut p = test_pane(id);
         p.pane_pid = Some(pid);
         p
     }
 
+    /// Keep a live pane's metadata during an isolated scan miss.
     #[test]
     fn refresh_port_data_does_not_clear_metadata_on_single_miss() {
         let _guard = tmux::test_mock::install();
@@ -933,6 +939,7 @@ mod tests {
         );
     }
 
+    /// Retire a dead pane once two scans agree.
     #[test]
     fn refresh_port_data_clears_metadata_after_two_consecutive_misses() {
         let _guard = tmux::test_mock::install();
@@ -956,6 +963,7 @@ mod tests {
         assert!(state.pane_state(pane_id).is_none());
     }
 
+    /// Separate misses are not sufficient to evict a pane.
     #[test]
     fn refresh_port_data_resets_miss_counter_once_pane_is_seen_alive_again() {
         let _guard = tmux::test_mock::install();
@@ -989,6 +997,7 @@ mod tests {
         assert!(tmux::test_mock::contains(pane_id, tmux::PANE_AGENT));
     }
 
+    /// Rebuilding the pane list must not erase the first missed scan.
     #[test]
     fn dead_scan_miss_counter_survives_apply_session_snapshot_between_scans() {
         // Full regression for the "flickers forever, never actually
@@ -1145,6 +1154,7 @@ mod tests {
         );
     }
 
+    /// Rebuilding the pane list must retain resolved labels between cache refreshes.
     #[test]
     fn apply_session_snapshot_keeps_session_name_across_unchanged_ticks() {
         // The 1s refresh rebuilds every pane from the tmux snapshot, which
@@ -1173,6 +1183,7 @@ mod tests {
         }
     }
 
+    /// A replacement session must not inherit the previous session's name.
     #[test]
     fn apply_session_snapshot_drops_stale_name_when_session_id_changes() {
         // A session swap on the same pane must not inherit the previous

@@ -72,7 +72,10 @@ impl AppState {
         // Reset stale repo filter if the repo no longer exists, and
         // persist the reset back to tmux so fresh sidebar instances do
         // not reload the dead repo name on startup.
-        if let RepoFilter::Repo(ref name) = self.global.repo_filter
+        // A synced filter belongs to the server, not the current snapshot. Even
+        // a temporarily empty repository should stay selected until the user clears it.
+        if !self.global.sync_enabled
+            && let RepoFilter::Repo(ref name) = self.global.repo_filter
             && !self.repo_groups.iter().any(|g| g.name == *name)
         {
             self.global.repo_filter = RepoFilter::All;

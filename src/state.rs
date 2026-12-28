@@ -1659,6 +1659,26 @@ mod tests {
         assert_eq!(state.layout.pane_row_targets[0].pane_id, "%1");
     }
 
+    /// A missing repo in one poll must not reset another sidebar's shared filters.
+    #[test]
+    fn shared_filters_survive_empty_snapshots_and_clear_together() {
+        let mut state = AppState::new("%42".into());
+        state
+            .global
+            .sync_filters(Some(("running".into(), "my project".into())));
+        state.rebuild_row_targets();
+        assert_eq!(
+            state.global.repo_filter,
+            RepoFilter::Repo("my project".into())
+        );
+        assert_eq!(state.global.status_filter, StatusFilter::Running);
+        state
+            .global
+            .sync_filters(Some(("all".into(), "all".into())));
+        assert_eq!(state.global.repo_filter, RepoFilter::All);
+        assert_eq!(state.global.status_filter, StatusFilter::All);
+    }
+
     #[test]
     fn repo_filter_stale_name_resets() {
         let mut state = AppState::new("%99".into());

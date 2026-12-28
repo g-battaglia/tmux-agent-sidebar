@@ -1,7 +1,21 @@
+//! Toggle sidebar panes locally or across all windows on the same server.
+
+mod sync;
+
 use std::collections::HashSet;
 
 use crate::tmux;
 
+/// Fill missing sidebars without changing the user's visibility preference.
+pub(crate) fn cmd_sync() -> i32 {
+    if sync::enabled() {
+        sync::reconcile(false)
+    } else {
+        0
+    }
+}
+
+/// Resolve manual toggles and automatic create-only requests separately.
 pub(crate) fn cmd_toggle(args: &[String]) -> i32 {
     let mut create_only = false;
     let mut positional = Vec::new();
@@ -19,7 +33,14 @@ pub(crate) fn cmd_toggle(args: &[String]) -> i32 {
         None => return 0,
     };
     let pane_path = positional.get(1).copied().unwrap_or("~");
+    if sync::enabled() {
+        return sync::reconcile(!create_only);
+    }
+    toggle_window(window_id, pane_path, create_only)
+}
 
+/// Split only when necessary, leaving the focused work pane in place.
+fn toggle_window(window_id: &str, pane_path: &str, create_only: bool) -> i32 {
     // Check sidebar width setting
     let sidebar_width_setting = {
         let s = tmux::display_message(window_id, &format!("#{{{}}}", tmux::SIDEBAR_WIDTH));
@@ -88,9 +109,6 @@ pub(crate) fn cmd_toggle(args: &[String]) -> i32 {
         .unwrap_or_else(|| window_id.to_string());
     let split_flags = split_window_flags(sidebar_position);
 
-    // Remember active pane
-    let active_pane = tmux::display_message(window_id, "#{pane_id}");
-
     // Find our own binary path
     let self_bin = std::env::current_exe()
         .ok()
@@ -100,6 +118,7 @@ pub(crate) fn cmd_toggle(args: &[String]) -> i32 {
     // Create sidebar pane
     let sidebar_pane = tmux::run_tmux(&[
         "split-window",
+        "-d",
         split_flags,
         "-l",
         &sidebar_width,
@@ -115,21 +134,18 @@ pub(crate) fn cmd_toggle(args: &[String]) -> i32 {
     .map(|s| s.trim().to_string())
     .unwrap_or_default();
 
-    if !sidebar_pane.is_empty() {
-        tmux::set_pane_option(&sidebar_pane, tmux::PANE_ROLE, "sidebar");
+    if sidebar_pane.is_empty() {
+        return 1;
     }
-
-    // Restore focus
-    if !active_pane.is_empty() {
-        let _ = tmux::run_tmux(&["select-pane", "-t", &active_pane]);
-    } else {
-        let _ = tmux::run_tmux(&["select-pane", "-t", window_id, "-l"]);
-    }
-
+    tmux::set_pane_option(&sidebar_pane, tmux::PANE_ROLE, "sidebar");
     0
 }
 
+/// Toggle the stored preference in synchronized mode, or use the legacy one-shot toggle.
 pub(crate) fn cmd_toggle_all(_args: &[String]) -> i32 {
+    if sync::enabled() {
+        return sync::reconcile(true);
+    }
     let pane_id_role_format = pane_id_role_format();
     let has_sidebar = tmux::run_tmux(&["list-panes", "-a", "-F", &pane_id_role_format])
         .map(|output| any_sidebar_pane(&output))
@@ -153,8 +169,7 @@ pub(crate) fn cmd_toggle_all(_args: &[String]) -> i32 {
         ])
         .unwrap_or_default();
         for (window_id, pane_path) in unique_window_paths(&all_windows) {
-            let args = vec!["--create-only".to_string(), window_id, pane_path];
-            cmd_toggle(&args);
+            toggle_window(&window_id, &pane_path, true);
         }
     }
 
