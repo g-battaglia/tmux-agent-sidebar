@@ -4,6 +4,8 @@ use super::commands::{display_message, run_tmux};
 pub(crate) struct SidebarContext {
     /// Active pane, active window, width and height in terminal cells.
     pub(crate) pane: (bool, bool, u16, u16),
+    /// Whether any client is looking at this window, including via a linked session.
+    pub(crate) visible: bool,
     /// Server-wide status and repo labels, only present in synchronized mode.
     pub(crate) filters: Option<(String, String)>,
 }
@@ -20,25 +22,39 @@ pub(crate) fn sidebar_context(tmux_pane: &str) -> Option<SidebarContext> {
         "-t",
         tmux_pane,
         "-p",
-        "#{pane_active}|#{window_active}|#{pane_width}|#{pane_height}|#{@sidebar_sync}|#{@sidebar_filter}|#{@sidebar_repo_filter}",
+        concat!(
+            "#{pane_active}|#{window_active}|#{pane_width}|#{pane_height}|",
+            "#{window_active_clients}|#{session_attached}|",
+            "#{@sidebar_sync}|#{@sidebar_filter}|#{@sidebar_repo_filter}"
+        ),
     ])?;
     parse_context(out.trim_end_matches('\n'))
 }
 
 /// The repository name is the last field so spaces and pipes survive verbatim.
 fn parse_context(output: &str) -> Option<SidebarContext> {
-    let mut fields = output.splitn(7, '|');
+    let mut fields = output.splitn(9, '|');
     let pane = (
         fields.next()? == "1",
         fields.next()? == "1",
         fields.next()?.parse().ok()?,
         fields.next()?.parse().ok()?,
     );
+    // Each detached session still has an active window. Older tmux versions
+    // lack `window_active_clients`, so also sample the session's client count.
+    let clients = fields.next()?;
+    let attached = fields.next()?.parse::<u32>().ok()?;
+    let visible = if clients.is_empty() {
+        pane.1 && attached > 0
+    } else {
+        clients.parse::<u32>().ok()? > 0
+    };
     let sync = fields.next()? == "on";
     let status = fields.next()?;
     let repo = fields.next()?;
     Some(SidebarContext {
         pane,
+        visible,
         filters: sync.then(|| (status.to_owned(), repo.to_owned())),
     })
 }
@@ -51,32 +67,52 @@ pub fn get_pane_path(pane_id: &str) -> Option<String> {
 /// This queries tmux directly and is NOT filtered by agent type, so it includes
 /// all panes (shell, editor, etc.) — not just agent panes.
 pub fn query_active_window_panes() -> Vec<(String, bool, String)> {
-    // List panes in the current (active) window across all sessions
-    let output = match run_tmux(&[
-        "list-panes",
-        "-F",
-        "#{pane_id}|#{pane_active}|#{pane_current_path}",
-    ]) {
-        Some(s) => s,
-        None => return vec![],
-    };
-    output
-        .lines()
-        .filter_map(|line| {
-            let parts: Vec<&str> = line.splitn(3, '|').collect();
-            if parts.len() < 3 {
-                return None;
-            }
-            Some((parts[0].to_string(), parts[1] == "1", parts[2].to_string()))
-        })
-        .collect()
+    window_panes(None)
 }
 
-/// Find the focused (non-sidebar) pane ID and path by querying tmux directly.
-/// Returns all panes regardless of agent type, so activity/git info can be shown
-/// even for non-agent panes.
+/// Target the sidebar's own window instead of following the most recent client.
+fn window_panes(sidebar: Option<&str>) -> Vec<(String, bool, String)> {
+    let mut args = vec!["list-panes"];
+    if let Some(id) = sidebar {
+        args.extend(["-t", id]);
+    }
+    args.extend([
+        "-F",
+        "#{pane_id}|#{pane_active}|#{pane_last}|#{pane_current_path}",
+    ]);
+    let output = run_tmux(&args).unwrap_or_default();
+    parse_window_panes(&output, sidebar)
+}
+
+/// When the sidebar has focus, keep the marker on the work pane we came from.
+/// A plain window query without a sidebar reports the unmodified tmux flags.
+fn parse_window_panes(output: &str, sidebar: Option<&str>) -> Vec<(String, bool, String)> {
+    let mut panes = Vec::new();
+    let mut last = None;
+    let mut sidebar_active = false;
+    for line in output.lines() {
+        let mut fields = line.splitn(4, '|');
+        let (Some(id), Some(active), Some(previous), Some(path)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if previous == "1" {
+            last = Some(panes.len());
+        }
+        let is_sidebar = Some(id) == sidebar;
+        sidebar_active |= is_sidebar && active == "1";
+        panes.push((id.to_owned(), !is_sidebar && active == "1", path.to_owned()));
+    }
+    if sidebar_active && let Some(index) = last {
+        panes[index].1 = true;
+    }
+    panes
+}
+
+/// Find the current or last work pane in this sidebar's window, including non-agents.
 pub fn find_active_pane(sidebar_pane: &str) -> Option<(String, String)> {
-    pick_active_pane(sidebar_pane, &query_active_window_panes())
+    pick_active_pane(sidebar_pane, &window_panes(Some(sidebar_pane)))
 }
 
 /// Pure logic: pick the active non-sidebar pane from a list.
@@ -109,19 +145,51 @@ mod tests {
     /// A hidden window still receives both filters, without truncating repository names.
     #[test]
     fn parses_shared_filters_in_background_windows() {
-        let context = parse_context("0|0|37|52|on|running|alpha | beta").unwrap();
+        let context = parse_context("0|0|37|52|0|1|on|running|alpha | beta").unwrap();
+        assert!(!context.visible);
         assert_eq!(context.pane, (false, false, 37, 52));
         assert_eq!(
             context.filters,
             Some(("running".into(), "alpha | beta".into()))
         );
         assert!(
-            parse_context("1|1|37|52|off|idle|other")
+            parse_context("1|1|37|52|1|1|off|idle|other")
                 .unwrap()
                 .filters
                 .is_none()
         );
         assert!(parse_context("").is_none());
+    }
+
+    /// An active pane is not necessarily visible, even in a session's active window.
+    #[test]
+    fn counts_clients_viewing_the_window_before_showing_the_cursor() {
+        for (active, clients, attached, visible) in [
+            (1, "0", 0, false), // Detached session.
+            (0, "0", 1, false), // Background window.
+            (0, "1", 0, true),  // Visible through another linked session.
+            (1, "", 0, false),  // Older tmux, detached.
+            (1, "", 2, true),   // Older tmux, two clients.
+        ] {
+            let output = format!("1|{active}|37|52|{clients}|{attached}|on|all|all");
+            assert_eq!(parse_context(&output).unwrap().visible, visible, "{output}");
+        }
+    }
+
+    /// A sidebar must not borrow the active marker from another window.
+    #[test]
+    fn uses_last_work_pane_only_when_sidebar_is_active() {
+        let output = "%1|0|1|/a|b\n%2|1|0|/sidebar\n%3|0|0|/c";
+        let panes = parse_window_panes(output, Some("%2"));
+        assert_eq!(
+            pick_active_pane("%2", &panes),
+            Some(("%1".into(), "/a|b".into()))
+        );
+        let panes = parse_window_panes(output, Some("%3"));
+        assert_eq!(
+            pick_active_pane("%3", &panes),
+            Some(("%2".into(), "/sidebar".into()))
+        );
     }
 
     #[test]

@@ -94,16 +94,20 @@ pub fn kill_window(window_id: &str) -> Result<(), String> {
     run_tmux_capture(&["kill-window", "-t", window_id]).map(|_| ())
 }
 
-pub fn select_pane(pane_id: &str) {
-    // Find the session containing this pane and switch to it first
-    let session_id = display_message(pane_id, "#{session_id}");
-    if !session_id.is_empty() {
-        let _ = run_tmux(&["switch-client", "-t", &session_id]);
-    }
-    // Then switch to the correct window
-    let window_id = display_message(pane_id, "#{window_id}");
-    if !window_id.is_empty() {
-        let _ = run_tmux(&["select-window", "-t", &window_id]);
-    }
-    let _ = run_tmux(&["select-pane", "-t", pane_id]);
+/// Jump directly to the requested pane, including across sessions.
+///
+/// Prepare the target pane first so the existing `after-select-pane` hook
+/// wakes its sidebar. A `%pane` target then switches the client in one step,
+/// never exposing the destination session's previously active window.
+pub fn select_pane(pane_id: &str) -> bool {
+    run_tmux(&[
+        "select-pane",
+        "-t",
+        pane_id,
+        ";",
+        "switch-client",
+        "-t",
+        pane_id,
+    ])
+    .is_some()
 }

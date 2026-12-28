@@ -54,12 +54,8 @@ impl AppState {
         self.pane_by_id(&target.pane_id)
     }
 
+    /// Track this sidebar's work pane, even when it is not running an agent.
     pub fn find_focused_pane(&mut self) {
-        // Query tmux directly for the active pane, not through `repo_groups`
-        // which only contains agent panes. This allows activity/git info to
-        // be displayed even when the focused pane has no agent running.
-        // When the sidebar has focus, find_active_pane returns None — preserve
-        // the previously focused pane so bottom panel data stays stable.
         if let Some((id, _)) = tmux::find_active_pane(&self.tmux_pane) {
             self.focus_state.focused_pane_id = Some(id);
         }
@@ -80,6 +76,7 @@ impl AppState {
         }
     }
 
+    /// Jump to the selected agent without leaving a cursor in the source window.
     pub fn activate_selected_pane(&mut self) {
         if let Some(target_pane_id) = self
             .layout
@@ -87,11 +84,19 @@ impl AppState {
             .get(self.global.selected_pane_row)
             .map(|target| target.pane_id.clone())
         {
-            // Update the sidebar immediately so the active marker and
-            // repo header highlight move without waiting for the next
-            // periodic tmux refresh.
-            self.focus_state.focused_pane_id = Some(target_pane_id.clone());
-            tmux::select_pane(&target_pane_id);
+            if !tmux::select_pane(&target_pane_id) {
+                return;
+            }
+            // tmux caches the last frame of each window. Clear the keyboard
+            // cursor now, and never paint a remote agent as the local work pane.
+            self.focus_state.sidebar_focused = false;
+            self.find_focused_pane();
+
+            // Synchronized windows already follow the server's visibility hooks.
+            // Don't block this repaint on a server-wide reconciliation per click.
+            if self.global.sync_enabled {
+                return;
+            }
 
             // The jump may land on a window that has no sidebar of its own
             // (e.g. with @sidebar_auto_create off). Summon one there so the

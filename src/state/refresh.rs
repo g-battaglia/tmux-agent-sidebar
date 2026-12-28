@@ -157,18 +157,21 @@ impl AppState {
     }
 
     /// Fast refresh: tmux state + activity log (called every 1s).
-    /// Returns whether the sidebar's window is the active tmux window.
+    /// Returns whether a client is currently viewing the sidebar's window.
     pub fn refresh(&mut self) -> bool {
         self.refresh_now();
         let Some(context) = tmux::sidebar_context(&self.tmux_pane) else {
             return false;
         };
-        let (focused, window_active, _, _) = context.pane;
+        // A background window can keep its sidebar as the active pane forever.
+        // Clear its cached cursor even if the process snapshot below fails.
+        let focused = context.visible && context.pane.0;
         // A failed tmux/ps read isn't evidence that every agent has exited.
         let Some((mut sessions, mut process_snapshot)) =
             tmux::query_sessions_with_process_snapshot()
         else {
-            return window_active;
+            self.focus_state.sidebar_focused = focused;
+            return context.visible;
         };
         self.global.sync_filters(context.filters);
         self.sweep_dead_bg_shells_if_due(&mut sessions, &mut process_snapshot);
@@ -186,7 +189,7 @@ impl AppState {
             self.sessions.dirty = false;
         }
         self.refresh_activity_data();
-        window_active
+        context.visible
     }
 
     /// Apply the current `session_id → name` map to each pane so the
