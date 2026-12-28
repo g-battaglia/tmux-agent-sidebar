@@ -410,8 +410,7 @@ pub(super) fn render_repo_popup(frame: &mut Frame, state: &mut AppState, area: R
     }
 }
 
-/// Put both controls in the top border, keeping the two-row header height.
-/// The padding aligns agent titles, the counter strip and the Activity/Git tabs.
+/// Put the notices and repository picker in the title above the fixed filters.
 fn render_agents_frame(frame: &mut Frame, state: &mut AppState, area: Rect) -> Rect {
     let theme = &state.theme;
     let border = Style::default().fg(theme.border_inactive);
@@ -447,8 +446,20 @@ fn render_agents_frame(frame: &mut Frame, state: &mut AppState, area: Rect) -> R
         .title(right);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    render_filter_bar_into(frame, state, Rect::new(inner.x, inner.y, inner.width, 1));
-    Rect::new(inner.x + 1, inner.y + 1, inner.width - 2, inner.height - 1)
+    // Leave at least three agent lines and ten columns per labeled filter.
+    let rows = if inner.width >= 32 && inner.height >= 5 {
+        state.layout.filter_cells = Some(filter_bar::render_grid(frame, state, inner));
+        2
+    } else {
+        render_filter_bar_into(frame, state, Rect::new(inner.x, inner.y, inner.width, 1));
+        1
+    };
+    Rect::new(
+        inner.x + 1,
+        inner.y + rows,
+        inner.width - 2,
+        inner.height - rows,
+    )
 }
 
 fn render_filter_bar_into(frame: &mut Frame, state: &AppState, area: Rect) {
@@ -567,6 +578,7 @@ fn render_flash_banner_into(frame: &mut Frame, state: &mut AppState, area: Rect)
 pub fn draw_agents(frame: &mut Frame, state: &mut AppState, area: Rect) {
     let framed = state.agents_frame && area.width >= 25 && area.height >= 4;
     state.layout.agents_frame = framed.then_some(area);
+    state.layout.filter_cells = None;
     let list_area = if framed {
         render_agents_frame(frame, state, area)
     } else {

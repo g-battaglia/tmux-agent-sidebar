@@ -1,5 +1,7 @@
 use ratatui::{
-    style::Style,
+    Frame,
+    layout::Rect,
+    style::{Color, Modifier, Style},
     text::{Line, Span},
 };
 
@@ -8,14 +10,17 @@ use crate::tmux::PaneStatus;
 
 use crate::ui::text::{display_width, truncate_to_width};
 
-/// Render the status filter bar.
-pub(super) fn render_filter_bar<'a>(state: &AppState) -> Line<'a> {
+/// A filter and the data shared by the compact strip and the labeled grid.
+type FilterItem<'a> = (StatusFilter, (&'a str, Color), usize);
+
+/// Keep the visual order in sync with keyboard navigation.
+fn filter_items(state: &AppState) -> [FilterItem<'_>; 6] {
     let theme = &state.theme;
     let icons = &state.icons;
     let (all, running, background, waiting, idle, error) = state.status_counts();
 
     let icon_for = |s: PaneStatus| (icons.status_icon(&s), theme.status_color(&s, false));
-    let items: Vec<(StatusFilter, (&str, ratatui::style::Color), usize)> = vec![
+    [
         (StatusFilter::All, (icons.all_icon(), theme.status_all), all),
         (
             StatusFilter::Running,
@@ -34,8 +39,80 @@ pub(super) fn render_filter_bar<'a>(state: &AppState) -> Line<'a> {
         ),
         (StatusFilter::Idle, icon_for(PaneStatus::Idle), idle),
         (StatusFilter::Error, icon_for(PaneStatus::Error), error),
-    ];
+    ]
+}
 
+/// Choose a readable label without pushing the count or the next filter sideways.
+fn label(filter: StatusFilter, room: usize) -> &'static str {
+    let (long, short) = match filter {
+        StatusFilter::All => ("All", "All"),
+        StatusFilter::Running => ("Running", "Run"),
+        StatusFilter::Background => ("Background", "BG"),
+        StatusFilter::Waiting => ("Waiting", "Wait"),
+        StatusFilter::Idle => ("Idle", "Idle"),
+        StatusFilter::Error => ("Error", "Err"),
+    };
+    if long.len() <= room { long } else { short }
+}
+
+/// Right-align the count and prefer a name over an oversized custom icon.
+fn cell_text(filter: StatusFilter, icon: &str, count: usize, width: usize) -> String {
+    let digits = count.to_string();
+    let room = width.saturating_sub(digits.len() + 3); // two margins and a gap
+    let icon_width = display_width(icon) + 1;
+    let name = label(filter, room.saturating_sub(icon_width));
+    let prefix = if icon_width + name.len() <= room {
+        format!("{icon} {name}")
+    } else {
+        truncate_to_width(name, room)
+    };
+    let gap = room.saturating_sub(display_width(&prefix)) + 1;
+    format!(" {prefix}{}{digits} ", " ".repeat(gap))
+}
+
+/// Use a steady, high-contrast selection even when the selected status is empty.
+fn cell_style(state: &AppState, item: FilterItem<'_>) -> Style {
+    let (filter, (_, color), count) = item;
+    if filter == state.global.status_filter {
+        Style::default()
+            .fg(color)
+            .add_modifier(Modifier::REVERSED | Modifier::BOLD)
+    } else if count == 0 {
+        Style::default().fg(state.theme.filter_inactive)
+    } else {
+        Style::default().fg(color)
+    }
+}
+
+/// Lay out two rows of three filters with one blank column between neighbors.
+/// Only the available size affects geometry, never the current counts or selection.
+pub(super) fn render_grid(
+    frame: &mut Frame,
+    state: &AppState,
+    area: Rect,
+) -> [(Rect, StatusFilter); 6] {
+    let items = filter_items(state);
+    // Reserve both gaps first. Distribute any spare columns from the left.
+    let available = area.width - 2;
+    let base = available / 3;
+    let extra = available % 3;
+    std::array::from_fn(|index| {
+        let item = items[index];
+        let (filter, (icon, _), count) = item;
+        let col = (index % 3) as u16;
+        let x = area.x + col * (base + 1) + col.min(extra);
+        let y = area.y + (index / 3) as u16;
+        let cell = Rect::new(x, y, base + u16::from(col < extra), 1);
+        let text = cell_text(filter, icon, count, usize::from(cell.width));
+        frame.render_widget(Span::styled(text, cell_style(state, item)), cell);
+        (cell, filter)
+    })
+}
+
+/// Render the status filter bar in compact layouts.
+pub(super) fn render_filter_bar<'a>(state: &AppState) -> Line<'a> {
+    let theme = &state.theme;
+    let items = filter_items(state);
     let mut spans: Vec<Span<'a>> = Vec::new();
     spans.push(Span::raw(" "));
 
@@ -201,6 +278,47 @@ mod tests {
         }];
         let text = line_text(&render_secondary_header(&state, 30).0);
         insta::assert_snapshot!(text, @"ⓘ                          — ▾");
+    }
+
+    /// Keep digit columns stable, including wide icons and multiple-digit counts.
+    #[test]
+    fn labeled_filters_preserve_counts() {
+        assert_eq!(cell_text(StatusFilter::All, "≡", 10, 11), " ≡ All  10 ");
+        assert_eq!(
+            cell_text(StatusFilter::Running, "●", 1, 14),
+            " ● Running  1 "
+        );
+        assert_eq!(cell_text(StatusFilter::Idle, "界", 123, 10), " Idle 123 ");
+        for filter in StatusFilter::VARIANTS {
+            for width in 10..=20 {
+                for count in [0, 1, 10, 999] {
+                    let text = cell_text(filter, "界", count, width);
+                    assert_eq!(display_width(&text), width);
+                    assert!(text.ends_with(&format!(" {count} ")));
+                }
+            }
+        }
+    }
+
+    /// A zero-count selection remains distinct from all other empty filters.
+    #[test]
+    fn labeled_filters_keep_status_color_and_selection_separate() {
+        let mut state = AppState::new(String::new());
+        state.global.status_filter = StatusFilter::Waiting;
+        let items = filter_items(&state);
+        assert_eq!(items.map(|item| item.0), StatusFilter::VARIANTS);
+        let selected = cell_style(&state, items[3]);
+        assert_eq!(selected.fg, Some(state.theme.status_waiting));
+        assert!(selected.add_modifier.contains(Modifier::REVERSED));
+        let mut running = items[1];
+        assert_eq!(
+            cell_style(&state, running).fg,
+            Some(state.theme.filter_inactive)
+        );
+        running.2 = 1;
+        let live = cell_style(&state, running);
+        assert_eq!(live.fg, Some(state.theme.status_running));
+        assert!(!live.add_modifier.contains(Modifier::REVERSED));
     }
 
     // ─── render_filter_bar tests ──────────────────────────────

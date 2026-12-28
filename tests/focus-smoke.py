@@ -186,11 +186,11 @@ def exercise(home):
         # but neither a resize nor a focus change may scroll a synced window.
         panes = [sidebar(work) for work in ("%0", "%1", "%2")]
         for pane in panes:
-            tm("resize-window", "-t", pane, "-y", "7")
+            tm("resize-window", "-t", pane, "-y", "8")
 
         def all_at(name):
             return all(
-                tm("capture-pane", "-pt", pane).splitlines()[2].strip(" │") == name
+                tm("capture-pane", "-pt", pane).splitlines()[3].strip(" │") == name
                 for pane in panes
             )
 
@@ -215,16 +215,27 @@ def exercise(home):
         wait_for(lambda: all_at("alpha"))
         print("OK: shared wheel offset survives clicks, focus changes and refreshes")
 
-        # Click the first cell of the Running counter, then All. Use the rendered
-        # position so an accidental mismatch between layout and hit testing fails.
-        header, counts = tm("capture-pane", "-pt", panes[1]).splitlines()[:2]
+        # Exercise both rows, including empty states and right-aligned digits.
+        header, top, bottom = tm("capture-pane", "-pt", panes[1]).splitlines()[:3]
         assert header.startswith("╭ Agents ") and header.endswith(" All repos ▾ ╮")
-        for glyph, value in [("●", "running"), ("≡", "all")]:
-            x = counts.index(glyph) + 1
-            os.write(master, f"\033[<0;{x};2M\033[<0;{x};2m".encode())
+        for x, y, value in [
+            (top.index("Run"), 2, "running"),
+            (top.index("BG"), 2, "background"),
+            (bottom.index("◐"), 3, "waiting"),
+            (bottom.index("Idle"), 3, "idle"),
+            (bottom.rindex("0"), 3, "error"),
+            (top.index("All"), 2, "all"),
+        ]:
+            os.write(master, f"\033[<0;{x + 1};{y}M\033[<0;{x + 1};{y}m".encode())
             wait_for(lambda: tm("show", "-gqv", "@sidebar_filter") == value)
-            time.sleep(0.15)  # Beyond the built-in filter click debounce.
-        assert all_at("alpha"), "Switching filters scrolled the list"
+            time.sleep(0.18)  # Beyond the built-in filter click debounce.
+            if value == "running":
+                # A gutter click should neither select a neighbor nor move the list.
+                gutter = bottom.index("○") - 1  # 1-based, two cells before the icon
+                os.write(master, f"\033[<0;{gutter};3M\033[<0;{gutter};3m".encode())
+                time.sleep(0.18)
+                assert tm("show", "-gv", "@sidebar_filter") == value
+        wait_for(lambda: all_at("alpha"))
         print("OK: framed status counters receive clicks at their rendered positions")
     finally:
         subprocess.run(

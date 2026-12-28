@@ -44,6 +44,8 @@ pub struct HyperlinkOverlay {
 pub struct FrameLayout {
     /// Actual panel bounds, absent when narrow or short panes use the compact header.
     pub agents_frame: Option<ratatui::layout::Rect>,
+    /// Exact screen bounds of labeled filters; absent for the one-line strip.
+    pub(crate) filter_cells: Option<[(ratatui::layout::Rect, StatusFilter); 6]>,
     /// Filtered pane list, in the order the UI rendered them. Index
     /// matches `GlobalState::selected_pane_row`.
     pub pane_row_targets: Vec<RowTarget>,
@@ -120,11 +122,8 @@ impl AppState {
         }
     }
 
-    /// Handle mouse click on the filter bar (row 0).
-    /// Determines which filter was clicked based on x coordinate.
-    /// Debounces rapid clicks to ignore phantom mouse events from tmux
-    /// pane resize/layout changes.
-    pub fn handle_filter_click(&mut self, col: u16) {
+    /// Ignore phantom repeat clicks from tmux pane resize/layout changes.
+    fn select_filter(&mut self, filter: StatusFilter) {
         const DEBOUNCE_MS: u128 = 150;
         let now = std::time::Instant::now();
         if now
@@ -135,7 +134,27 @@ impl AppState {
             return;
         }
         self.timers.last_filter_click = now;
+        self.global.status_filter = filter;
+        self.global.save_filter();
+        self.rebuild_row_targets();
+    }
 
+    /// Ignore the blank gutters between labeled cells, including after a resize.
+    fn handle_framed_filter_click(&mut self, row: u16, col: u16, left: u16) {
+        let Some(cells) = &self.layout.filter_cells else {
+            self.handle_filter_click(col - left);
+            return;
+        };
+        if let Some((_, filter)) = cells
+            .iter()
+            .find(|(rect, _)| point_in_rect(row, col, *rect))
+        {
+            self.select_filter(*filter);
+        }
+    }
+
+    /// Handle clicks in the compact one-line strip.
+    pub fn handle_filter_click(&mut self, col: u16) {
         let (all, running, background, waiting, idle, error) = self.status_counts();
         // Layout: " ∑N  ●N  ◎N  ◐N  ○N  ✕N"
         // Each filter item renders as `icon(1) + count`, so the clickable
@@ -155,9 +174,7 @@ impl AppState {
                 x += 2; // "  " separator
             }
             if col >= x && col < x + width {
-                self.global.status_filter = *filter;
-                self.global.save_filter();
-                self.rebuild_row_targets();
+                self.select_filter(*filter);
                 return;
             }
             x += width;
@@ -252,11 +269,18 @@ impl AppState {
                 self.handle_secondary_header_click(col);
                 return;
             }
-            if row == frame.y + 1 {
-                self.handle_filter_click(col - frame.x - 1);
+            // Use the painted cells rather than recalculating the grid on input.
+            let top = self
+                .layout
+                .filter_cells
+                .as_ref()
+                .and_then(|cells| cells.last())
+                .map_or(frame.y + 2, |(last, _)| last.bottom());
+            if row < top {
+                self.handle_framed_filter_click(row, col, frame.x + 1);
                 return;
             }
-            frame.y + 2
+            top
         } else {
             if row == 0 {
                 self.handle_filter_click(col);

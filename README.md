@@ -27,7 +27,7 @@ set -g @sidebar_key_all C-e
 set -g @plugin 'g-battaglia/tmux-agent-sidebar'
 ```
 
-With `@sidebar_agents_frame on`, a rounded **Agents** panel matches Activity/Git. The repository picker sits in the title and the counters stay fixed below it. Panes narrower than 25 columns or with fewer than four rows available for agents use the compact layout.
+With `@sidebar_agents_frame on`, a rounded **Agents** panel matches Activity/Git. Below the repository picker, six clickable filters show counts in fixed columns: All, Running, Background, Waiting, Idle and Error. The selected filter has a solid background, even at zero. At less than 34 columns or seven panel rows, the filters collapse to one line. Below 25 columns or four panel rows, the frame is omitted.
 
 Both prefix + `e` and prefix + `Ctrl-e` now toggle every window on the same tmux server. New windows and sessions inherit visibility. `set -go` seeds a fresh server without overriding the current choice on reload.
 

@@ -7,7 +7,7 @@ use tmux_agent_sidebar::tmux::{AgentType, PaneStatus, SessionInfo, WindowInfo};
 use tmux_agent_sidebar::ui::colors::ColorTheme;
 use tmux_agent_sidebar::ui::icons::StatusIcons;
 
-/// The framed header uses the original two lines and keeps all controls clickable.
+/// The labeled grid leaves the title, repo actions and agent list clickable.
 #[test]
 fn framed_agents_align_with_bottom_panel_and_keep_click_targets() {
     let mut state = make_state(vec![]);
@@ -22,9 +22,10 @@ fn framed_agents_align_with_bottom_panel_and_keep_click_targets() {
     git.branch = Some("main".into());
     state.repo_groups = vec![group];
     state.rebuild_row_targets();
-    insta::assert_snapshot!(render_to_string(&mut state, 37, 11), @r"
+    insta::assert_snapshot!(render_to_string(&mut state, 37, 12), @r"
     ╭ Agents ⓘ ──────────── All repos ▾ ╮
-    │ ≡1  ●0  ◎0  ◐0  ○1  ✕0            │
+    │ ≡ All   1   ● Run   0   ◎ BG    0 │
+    │ ◐ Wait  0   ○ Idle  1   ✕ Error 0 │
     │ project                         + │
     │ ▸ ○ pi · demo                     │
     │     main                          │
@@ -41,12 +42,27 @@ fn framed_agents_align_with_bottom_panel_and_keep_click_targets() {
     state.handle_mouse_click(0, 24);
     assert!(state.is_repo_popup_open());
     state.close_repo_popup();
-    state.handle_mouse_click(2, 34);
+    state.handle_mouse_click(3, 34);
     assert!(state.is_spawn_input_open());
     state.close_spawn_input();
     state.global.selected_pane_row = 9;
-    state.handle_mouse_click(3, 36);
+    state.handle_mouse_click(4, 36);
     assert_eq!(state.global.selected_pane_row, 9);
+
+    // Resizing back to one row must also move the list's click targets back.
+    insta::assert_snapshot!(render_to_string(&mut state, 37, 11), @r"
+    ╭ Agents ⓘ ──────────── All repos ▾ ╮
+    │ ≡1  ●0  ◎0  ◐0  ○1  ✕0            │
+    │ project                         + │
+    │ ▸ ○ pi · demo                     │
+    │     main                          │
+    ╰───────────────────────────────────╯
+    ╭ Activity │ Git ───────────────────╮
+    │          No activity yet          │
+    ╰───────────────────────────────────╯
+    ");
+    state.handle_mouse_click(2, 34);
+    assert!(state.is_spawn_input_open());
 }
 
 // ─── Agents: auto-scroll behavior Tests ─────────────────────────────
