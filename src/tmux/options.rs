@@ -94,6 +94,8 @@ pub const SIDEBAR_SCROLL: &str = "@sidebar_scroll";
 pub const SIDEBAR_FILTER: &str = "@sidebar_filter";
 pub const SIDEBAR_CURSOR: &str = "@sidebar_cursor";
 pub const SIDEBAR_REPO_FILTER: &str = "@sidebar_repo_filter";
+/// Use the rounded Agents panel when there is room for its title and controls.
+pub const SIDEBAR_AGENTS_FRAME: &str = "@sidebar_agents_frame";
 pub const SIDEBAR_BOTTOM_HEIGHT: &str = "@sidebar_bottom_height";
 pub const SIDEBAR_PET: &str = "@sidebar_pet";
 /// Whether to animate the running indicator's color.

@@ -42,6 +42,8 @@ pub struct HyperlinkOverlay {
 /// `AppState` only holds data that survives across frames.
 #[derive(Debug, Clone, Default)]
 pub struct FrameLayout {
+    /// Actual panel bounds, absent when narrow or short panes use the compact header.
+    pub agents_frame: Option<ratatui::layout::Rect>,
     /// Filtered pane list, in the order the UI rendered them. Index
     /// matches `GlobalState::selected_pane_row`.
     pub pane_row_targets: Vec<RowTarget>,
@@ -162,7 +164,7 @@ impl AppState {
         }
     }
 
-    /// Handle mouse click on the secondary header row (row 1).
+    /// Handle a click on the notices or repository control in either header layout.
     /// The repo filter button lives on the far right of this row.
     pub fn handle_secondary_header_click(&mut self, col: u16) {
         if self
@@ -182,9 +184,7 @@ impl AppState {
         }
     }
 
-    /// Handle mouse click in agents panel. Maps screen row to agent row
-    /// via line_to_row (adjusted for scroll offset) and activates that pane.
-    /// Row 0 is the fixed filter bar, row 1+ maps to the scrollable agent list.
+    /// Route clicks through popups, the two fixed header rows, then the scrolled list.
     pub fn handle_mouse_click(&mut self, row: u16, col: u16) {
         if self.is_notices_popup_open() {
             if let Some(area) = self.notices_popup_area()
@@ -238,14 +238,36 @@ impl AppState {
             return;
         }
 
-        if row == 0 {
-            self.handle_filter_click(col);
-            return;
-        }
-        if row == 1 {
-            self.handle_secondary_header_click(col);
-            return;
-        }
+        let list_top = if let Some(frame) = self.layout.agents_frame {
+            // Match the actual rendered rectangle, not just the config flag. The
+            // outer border, lower rule and inter-panel gap are not click targets.
+            if !point_in_rect(row, col, frame)
+                || col == frame.x
+                || col + 1 == frame.right()
+                || row + 1 == frame.bottom()
+            {
+                return;
+            }
+            if row == frame.y {
+                self.handle_secondary_header_click(col);
+                return;
+            }
+            if row == frame.y + 1 {
+                self.handle_filter_click(col - frame.x - 1);
+                return;
+            }
+            frame.y + 2
+        } else {
+            if row == 0 {
+                self.handle_filter_click(col);
+                return;
+            }
+            if row == 1 {
+                self.handle_secondary_header_click(col);
+                return;
+            }
+            2
+        };
 
         // Check the `+` spawn buttons before the pane-row fallback so a
         // click on the button doesn't also shift the pane selection.
@@ -272,7 +294,7 @@ impl AppState {
             return;
         }
 
-        let line_index = (row as usize - 2) + self.scrolls.panes.offset;
+        let line_index = usize::from(row - list_top) + self.scrolls.panes.offset;
         if let Some(Some(agent_row)) = self.layout.line_to_row.get(line_index) {
             self.global.selected_pane_row = *agent_row;
             self.global.queue_cursor_save();

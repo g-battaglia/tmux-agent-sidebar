@@ -410,6 +410,47 @@ pub(super) fn render_repo_popup(frame: &mut Frame, state: &mut AppState, area: R
     }
 }
 
+/// Put both controls in the top border, keeping the two-row header height.
+/// The padding aligns agent titles, the counter strip and the Activity/Git tabs.
+fn render_agents_frame(frame: &mut Frame, state: &mut AppState, area: Rect) -> Rect {
+    let theme = &state.theme;
+    let border = Style::default().fg(theme.border_inactive);
+    let mut title = vec![Span::styled(" Agents ", Style::default().fg(theme.accent))];
+    let has_info = crate::ui::notices::has_info(state);
+    if has_info {
+        title.push(crate::ui::notices::button_span(state));
+        title.push(Span::raw(" "));
+    }
+    state.notices.button_col = has_info.then_some(area.x + 9);
+
+    // Leave at least two horizontal rule cells between the two titles, even
+    // for long or double-width repository names. Only the label is shortened.
+    let left = Line::from(title);
+    let room = usize::from(area.width).saturating_sub(left.width() + 8);
+    let label = match &state.global.repo_filter {
+        RepoFilter::All if room >= 9 => "All repos".to_owned(),
+        RepoFilter::All => "All".to_owned(),
+        RepoFilter::Repo(name) => truncate_to_width(name, room),
+    };
+    let color = if state.is_repo_popup_open() || state.global.repo_filter != RepoFilter::All {
+        theme.accent
+    } else {
+        theme.text_muted
+    };
+    let right = Line::styled(format!(" {label} ▾ "), Style::default().fg(color)).right_aligned();
+    state.layout.repo_button_col = Some(area.right().saturating_sub(right.width() as u16));
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(border)
+        .title(left)
+        .title(right);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    render_filter_bar_into(frame, state, Rect::new(inner.x, inner.y, inner.width, 1));
+    Rect::new(inner.x + 1, inner.y + 1, inner.width - 2, inner.height - 1)
+}
+
 fn render_filter_bar_into(frame: &mut Frame, state: &AppState, area: Rect) {
     let line = filter_bar::render_filter_bar(state);
     frame.render_widget(Paragraph::new(vec![line]), area);
@@ -522,29 +563,37 @@ fn render_flash_banner_into(frame: &mut Frame, state: &mut AppState, area: Rect)
     }
 }
 
+/// Render the fixed controls and a scrollable list using the same bounds as hit testing.
 pub fn draw_agents(frame: &mut Frame, state: &mut AppState, area: Rect) {
-    let layout = PaneLayout::compute(area);
-    render_filter_bar_into(frame, state, layout.filter_area);
-    render_secondary_header_into(frame, state, layout.secondary_area);
+    let framed = state.agents_frame && area.width >= 25 && area.height >= 4;
+    state.layout.agents_frame = framed.then_some(area);
+    let list_area = if framed {
+        render_agents_frame(frame, state, area)
+    } else {
+        let layout = PaneLayout::compute(area);
+        render_filter_bar_into(frame, state, layout.filter_area);
+        render_secondary_header_into(frame, state, layout.secondary_area);
+        layout.list_area
+    };
 
     let row_collector::CollectedRows {
         lines,
         line_to_row,
         pending_spawn,
         pending_remove,
-    } = row_collector::collect(state, layout.list_area.width);
+    } = row_collector::collect(state, list_area.width);
     state.layout.line_to_row = line_to_row;
-    let scroll_offset = compute_scroll_offset(state, lines.len(), layout.list_area);
+    let scroll_offset = compute_scroll_offset(state, lines.len(), list_area);
     click_targets::materialize(
         state,
         pending_spawn,
         pending_remove,
         scroll_offset,
-        layout.list_area,
+        list_area,
     );
-    render_pane_rows(frame, lines, scroll_offset, layout.list_area);
+    render_pane_rows(frame, lines, scroll_offset, list_area);
 
-    render_flash_banner_into(frame, state, area);
+    render_flash_banner_into(frame, state, if framed { list_area } else { area });
     popups::render_if_open(frame, state, area);
 }
 

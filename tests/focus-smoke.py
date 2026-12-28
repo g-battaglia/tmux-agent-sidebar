@@ -77,7 +77,10 @@ def exercise(home):
         # Obtain the actual row after layout, including group headers and spacer lines.
         pane = sidebar(current())
         lines = tm("capture-pane", "-pt", pane).splitlines()
-        y = lines.index(destination) + 2
+        y = (
+            next(i for i, line in enumerate(lines) if line.strip(" │") == destination)
+            + 2
+        )
         os.write(master, f"\033[<0;5;{y}M\033[<0;5;{y}m".encode())
 
     master, slave = pty.openpty()
@@ -118,6 +121,7 @@ def exercise(home):
             ("@sidebar_width", "36"),
             ("@sidebar_bottom_height", "0"),
             ("@sidebar_sync", "on"),
+            ("@sidebar_agents_frame", "on"),
             ("@sidebar_visible", "on"),
             ("@sidebar_pulse", "off"),
         ]:
@@ -136,7 +140,7 @@ def exercise(home):
             wait_for(
                 lambda: (
                     sidebar(work)
-                    and "gamma" in tm("capture-pane", "-pt", sidebar(work)).splitlines()
+                    and "gamma" in tm("capture-pane", "-pt", sidebar(work))
                 )
             )
         # Simulate a sidebar left focused in both a detached session and its inactive window.
@@ -182,11 +186,11 @@ def exercise(home):
         # but neither a resize nor a focus change may scroll a synced window.
         panes = [sidebar(work) for work in ("%0", "%1", "%2")]
         for pane in panes:
-            tm("resize-window", "-t", pane, "-y", "6")
+            tm("resize-window", "-t", pane, "-y", "7")
 
         def all_at(name):
             return all(
-                tm("capture-pane", "-pt", pane).splitlines()[2] == name
+                tm("capture-pane", "-pt", pane).splitlines()[2].strip(" │") == name
                 for pane in panes
             )
 
@@ -210,6 +214,18 @@ def exercise(home):
         os.write(master, b"\033[<64;5;4M")
         wait_for(lambda: all_at("alpha"))
         print("OK: shared wheel offset survives clicks, focus changes and refreshes")
+
+        # Click the first cell of the Running counter, then All. Use the rendered
+        # position so an accidental mismatch between layout and hit testing fails.
+        header, counts = tm("capture-pane", "-pt", panes[1]).splitlines()[:2]
+        assert header.startswith("╭ Agents ") and header.endswith(" All repos ▾ ╮")
+        for glyph, value in [("●", "running"), ("≡", "all")]:
+            x = counts.index(glyph) + 1
+            os.write(master, f"\033[<0;{x};2M\033[<0;{x};2m".encode())
+            wait_for(lambda: tm("show", "-gqv", "@sidebar_filter") == value)
+            time.sleep(0.15)  # Beyond the built-in filter click debounce.
+        assert all_at("alpha"), "Switching filters scrolled the list"
+        print("OK: framed status counters receive clicks at their rendered positions")
     finally:
         subprocess.run(
             cmd + ["kill-server"], cwd=home, env=env, stderr=subprocess.DEVNULL

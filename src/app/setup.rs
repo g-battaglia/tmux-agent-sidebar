@@ -18,6 +18,9 @@ pub(super) fn init_state(tmux_pane: String) -> AppState {
     state.bottom_panel_height = ui::bottom_panel_height_from_options(&options);
     state.pet_enabled = ui::pet_enabled_from_options(&options);
     state.pulse_enabled = ui::pulse_enabled_from_options(&options);
+    state.agents_frame = options
+        .get(crate::tmux::SIDEBAR_AGENTS_FRAME)
+        .is_some_and(|value| value == "on");
     state.global.load_from_tmux();
     state.refresh();
 

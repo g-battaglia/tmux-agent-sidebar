@@ -51,6 +51,8 @@ pub struct AppState {
     pub spinner_frame: usize,
     /// Advance the running dot's color on animation ticks when enabled.
     pub pulse_enabled: bool,
+    /// Frame the agent list like the bottom panel when the terminal is large enough.
+    pub agents_frame: bool,
     /// Frame-scoped render output (pane_row_targets, line_to_row,
     /// repo_button_col, hyperlink_overlays). Rewritten every frame by
     /// the UI layer; consumed by mouse/keyboard handlers before the
@@ -147,6 +149,7 @@ impl AppState {
             flash: None,
             spinner_frame: 0,
             pulse_enabled: true,
+            agents_frame: false,
             layout: FrameLayout::default(),
             activity: ActivityState::new(),
             tmux_pane,
