@@ -165,6 +165,7 @@ impl ColorTheme {
             AgentType::Claude => self.agent_claude,
             AgentType::Codex => self.agent_codex,
             AgentType::OpenCode => self.agent_opencode,
+            AgentType::Pi => Color::Indexed(150),
             AgentType::Unknown => self.status_unknown,
         }
     }

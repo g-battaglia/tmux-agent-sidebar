@@ -57,7 +57,7 @@ impl AppState {
         sessions: Vec<SessionInfo>,
     ) {
         self.focus_state.sidebar_focused = sidebar_focused;
-        // The snapshot arrives with every `session_name` empty, and the
+        // Hook-backed panes arrive with an empty `session_name`, and the
         // per-pane label walk only runs while the map is dirty — so carry
         // the resolved label over for each pane that still belongs to the
         // same session, and flag the cases that need the walk:
@@ -68,27 +68,25 @@ impl AppState {
         // Without the carry-over a label is only visible on the tick right
         // after the map refreshed and falls back to the agent name on
         // every other tick.
-        let prev_labels: HashMap<String, (Option<String>, String)> = self
+        let previous: HashMap<_, _> = self
             .repo_groups
             .iter()
-            .flat_map(|g| {
-                g.panes.iter().map(|(p, _)| {
-                    (
-                        p.pane_id.clone(),
-                        (p.session_id.clone(), p.session_name.clone()),
-                    )
-                })
-            })
+            .flat_map(|group| &group.panes)
+            .map(|(pane, _)| (pane.pane_id.as_str(), pane))
             .collect();
-        self.repo_groups = crate::group::group_panes_by_repo(&sessions);
-        for (pane, _) in self.repo_groups.iter_mut().flat_map(|g| g.panes.iter_mut()) {
-            match prev_labels.get(&pane.pane_id) {
-                Some((prev_sid, prev_name)) if *prev_sid == pane.session_id => {
-                    pane.session_name.clone_from(prev_name);
+        let mut groups = crate::group::group_panes_by_repo(&sessions);
+        for (pane, _) in groups.iter_mut().flat_map(|group| &mut group.panes) {
+            match previous.get(pane.pane_id.as_str()) {
+                Some(old) if old.agent == pane.agent && old.session_id == pane.session_id => {
+                    // Pi titles come from the live pane, not a cached session ID.
+                    if pane.session_id.is_some() {
+                        pane.session_name.clone_from(&old.session_name);
+                    }
                 }
                 _ => self.sessions.dirty = true,
             }
         }
+        self.repo_groups = groups;
         self.prune_pane_states_to_current_panes();
         self.rebuild_row_targets();
         self.find_focused_pane();
@@ -163,7 +161,12 @@ impl AppState {
     pub fn refresh(&mut self) -> bool {
         self.refresh_now();
         let (focused, window_active, _, _) = tmux::get_sidebar_pane_info(&self.tmux_pane);
-        let (mut sessions, mut process_snapshot) = tmux::query_sessions_with_process_snapshot();
+        // A failed tmux/ps read isn't evidence that every agent has exited.
+        let Some((mut sessions, mut process_snapshot)) =
+            tmux::query_sessions_with_process_snapshot()
+        else {
+            return window_active;
+        };
         self.sweep_dead_bg_shells_if_due(&mut sessions, &mut process_snapshot);
         if let Some(confirmed_dead_panes) =
             self.refresh_port_data(&sessions, process_snapshot.as_ref())
@@ -189,6 +192,10 @@ impl AppState {
     fn refresh_session_names(&mut self) {
         for group in &mut self.repo_groups {
             for (pane, _) in &mut group.panes {
+                // Pi reports its name via the live pane title, not the session cache.
+                if pane.agent == tmux::AgentType::Pi {
+                    continue;
+                }
                 if let Some(sid) = &pane.session_id
                     && let Some(name) = self.sessions.names.get(sid)
                 {
@@ -202,7 +209,7 @@ impl AppState {
 
     /// Run the periodic `ps`-based liveness scan when due. Returns
     /// `Some(confirmed_dead_panes)` when a scan actually ran this tick —
-    /// the set of pane ids that have now missed [`DEAD_SCAN_THRESHOLD`]
+    /// the set of pane ids that have now missed `DEAD_SCAN_THRESHOLD`
     /// consecutive scans and had their `@pane_agent` metadata cleared —
     /// or `None` when the scan interval hasn't elapsed yet (the common
     /// case, since this only runs once per `PORT_REFRESH_INTERVAL`).
@@ -1182,6 +1189,31 @@ mod tests {
             state.repo_groups[0].panes[0].0.session_name.is_empty(),
             "a swapped session must not wear the previous session's label"
         );
+    }
+
+    /// A live title change must survive both ordinary ticks and agent replacement.
+    #[test]
+    fn fresh_pi_titles_are_not_overwritten_by_the_previous_snapshot() {
+        let mut pi = test_pane("%1");
+        pi.agent = AgentType::Pi;
+        pi.session_name = "pi · first".into();
+        let mut state = state_with_panes(vec![pi.clone()]);
+        pi.session_name = "pi · second".into();
+        state.apply_session_snapshot(false, test_session(vec![pi]));
+        assert_eq!(state.repo_groups[0].panes[0].0.session_name, "pi · second");
+        state.apply_session_snapshot(false, test_session(vec![test_pane("%1")]));
+        assert!(state.repo_groups[0].panes[0].0.session_name.is_empty());
+    }
+
+    /// A session-cache refresh must not erase a live Pi title.
+    #[test]
+    fn refresh_session_names_keeps_pi_title() {
+        let mut pane = test_pane("%1");
+        pane.agent = AgentType::Pi;
+        pane.session_name = "pi · editor".into();
+        let mut state = state_with_panes(vec![pane]);
+        state.refresh_session_names();
+        assert_eq!(state.repo_groups[0].panes[0].0.session_name, "pi · editor");
     }
 
     #[test]

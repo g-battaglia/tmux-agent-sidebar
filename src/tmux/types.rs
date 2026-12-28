@@ -92,6 +92,8 @@ pub enum AgentType {
     Claude,
     Codex,
     OpenCode,
+    /// Interactive Pi process discovered without agent hooks.
+    Pi,
     #[allow(dead_code)]
     Unknown,
 }
@@ -128,6 +130,7 @@ impl AgentType {
             Self::Claude => CLAUDE_AGENT,
             Self::Codex => CODEX_AGENT,
             Self::OpenCode => OPENCODE_AGENT,
+            Self::Pi => "pi",
             Self::Unknown => "unknown",
         }
     }

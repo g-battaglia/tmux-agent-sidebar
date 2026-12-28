@@ -5,7 +5,7 @@ use crate::process::{ProcessSnapshot, command_basename};
 
 use super::commands::run_tmux;
 use super::options::{
-    PANE_AGENT, PANE_ATTENTION, PANE_BG_CMD, PANE_CWD, PANE_NAME, PANE_PENDING_SESSION_END,
+    PANE_AGENT, PANE_ATTENTION, PANE_BG_CMD, PANE_CWD, PANE_PENDING_SESSION_END,
     PANE_PENDING_WORKTREE_REMOVE, PANE_PERMISSION_MODE, PANE_PROMPT, PANE_PROMPT_SOURCE, PANE_ROLE,
     PANE_SESSION_ID, PANE_STARTED_AT, PANE_STATUS, PANE_SUBAGENTS, PANE_WAIT_REASON,
     PANE_WORKTREE_BRANCH, PANE_WORKTREE_NAME, unset_pane_option,
@@ -40,6 +40,8 @@ pub(super) mod pane_line_field {
     pub const PANE_STATUS: usize = 1; // absolute 7  (@pane_status)
     pub const PANE_ATTENTION: usize = 2; // absolute 8  (@pane_attention)
     pub const AGENT: usize = 3; // absolute 9  (@pane_agent)
+    /// Terminal title, used only after verifying a live Pi process.
+    pub const TITLE: usize = 4;
     pub const PANE_CURRENT_PATH: usize = 5; // absolute 11 (pane_current_path)
     pub const PANE_CURRENT_COMMAND: usize = 6; // absolute 12
     pub const PANE_ROLE: usize = 7; // absolute 13 (@pane_role)
@@ -57,6 +59,8 @@ pub(super) mod pane_line_field {
     pub const SESSION_ID: usize = 19; // absolute 25 (@pane_session_id)
     pub const SIDEBAR_SPAWNED: usize = 20; // absolute 26 (@agent-sidebar-spawned)
     pub const BG_CMD: usize = 21; // absolute 27 (@pane_bg_cmd)
+    /// Optional status hint for foreground Node/Pi panes without hooks.
+    pub const PI_STATUS: usize = 22;
     /// Minimum number of fields the pane-line suffix must contain.
     /// Equals `session_line_field::MIN_FIELDS - PANE_LINE_OFFSET`.
     pub const MIN_FIELDS: usize = 22;
@@ -77,7 +81,7 @@ fn pane_format() -> String {
         q(PANE_STATUS),
         q(PANE_ATTENTION),
         q(PANE_AGENT),
-        q(PANE_NAME),
+        q("pane_title"),
         q("pane_current_path"),
         q("pane_current_command"),
         q(PANE_ROLE),
@@ -95,6 +99,13 @@ fn pane_format() -> String {
         q(PANE_SESSION_ID),
         q(SPAWNED_OPTION),
         q(PANE_BG_CMD),
+        // Ask tmux for a status hint, never for the contents of the pane.
+        // Pi's editor shows a spinner during a turn and ⏸ on a blocking prompt.
+        concat!(
+            "#{?#{@pane_agent},,#{?#{m/r:^(node|pi)$,#{pane_current_command}},",
+            "#{?#{C/r:^⏸ },waiting,#{?#{C/r:^── [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] },running,idle}},}}"
+        )
+        .to_owned(),
     ]
     .join("|")
 }
@@ -113,18 +124,22 @@ type CodexPidEntry = (String, usize, u32);
 /// (plus one optional `ps` call for process-backed agent checks), instead of
 /// N+1 subprocess invocations.
 pub fn query_sessions() -> Vec<SessionInfo> {
-    query_sessions_with_process_snapshot().0
+    query_sessions_with_process_snapshot()
+        .map(|(sessions, _)| sessions)
+        .unwrap_or_default()
 }
 
-pub(crate) fn query_sessions_with_process_snapshot() -> (Vec<SessionInfo>, Option<ProcessSnapshot>)
-{
+/// Return `None` on a failed poll, distinct from a valid snapshot with no agents.
+/// Never run destructive stale-agent cleanup against an unavailable process list.
+pub(crate) fn query_sessions_with_process_snapshot()
+-> Option<(Vec<SessionInfo>, Option<ProcessSnapshot>)> {
     let pane_format = pane_format();
-    let all_panes_output = match run_tmux(&["list-panes", "-a", "-F", &pane_format]) {
-        Some(s) => s,
-        None => return (vec![], None),
+    let all_panes_output = run_tmux(&["list-panes", "-a", "-F", &pane_format])?;
+    let process_snapshot = if pane_output_needs_process_snapshot(&all_panes_output) {
+        Some(ProcessSnapshot::scan()?)
+    } else {
+        None
     };
-
-    let process_snapshot = process_snapshot_for_panes(&all_panes_output);
     let (mut sessions_map, codex_pids) =
         build_session_hierarchy(&all_panes_output, process_snapshot.as_ref());
     if !codex_pids.is_empty()
@@ -132,7 +147,7 @@ pub(crate) fn query_sessions_with_process_snapshot() -> (Vec<SessionInfo>, Optio
     {
         resolve_codex_permission_modes(&mut sessions_map, &codex_pids, snapshot);
     }
-    (finalize_sessions(sessions_map), process_snapshot)
+    Some((finalize_sessions(sessions_map), process_snapshot))
 }
 
 /// Parse the raw `tmux list-panes` output into an indexed session→window→pane
@@ -251,6 +266,51 @@ pub(crate) fn parse_pane_line(line: &str) -> Option<PaneInfo> {
     parse_pane_fields_with_processes(&parts, None)
 }
 
+/// Recognize unregistered Pi panes without writing persistent tmux options.
+/// A terminal title alone is not proof: shells can retain it after Pi exits.
+fn pi_candidate(fields: &[String]) -> bool {
+    fields[pane_line_field::AGENT].is_empty()
+        && fields[pane_line_field::PANE_ROLE] != "sidebar"
+        && fields
+            .get(pane_line_field::PI_STATUS)
+            .is_some_and(|hint| !hint.is_empty())
+}
+
+/// Build a read-only Pi row from the same process snapshot used for port checks.
+/// Do not inherit prompts, session IDs or activity flags from an earlier agent.
+fn pi_pane(fields: &[String], processes: &ProcessSnapshot) -> Option<PaneInfo> {
+    let pid = fields[pane_line_field::PANE_PID].parse().ok()?;
+    if !processes.tree_has_agent(&[pid], &AgentType::Pi) {
+        return None;
+    }
+    let session_name = fields[pane_line_field::TITLE]
+        .strip_prefix("π - ")
+        .filter(|title| !title.is_empty())
+        .map(|title| format!("pi · {title}"))
+        .unwrap_or_default();
+    Some(PaneInfo {
+        agent: AgentType::Pi,
+        pane_id: fields[pane_line_field::PANE_ID].clone(),
+        pane_active: fields[pane_line_field::PANE_ACTIVE] == "1",
+        pane_pid: Some(pid),
+        path: fields[pane_line_field::PANE_CURRENT_PATH].clone(),
+        current_command: fields[pane_line_field::PANE_CURRENT_COMMAND].clone(),
+        status: PaneStatus::from_label(&fields[pane_line_field::PI_STATUS]),
+        session_name,
+        session_id: None,
+        attention: false,
+        prompt: String::new(),
+        prompt_is_response: false,
+        started_at: None,
+        wait_reason: String::new(),
+        permission_mode: PermissionMode::Default,
+        subagents: Vec::new(),
+        worktree: WorktreeMetadata::default(),
+        sidebar_spawned: false,
+        bg_shell_cmd: None,
+    })
+}
+
 fn parse_pane_fields_with_processes(
     parts: &[String],
     process_snapshot: Option<&ProcessSnapshot>,
@@ -263,6 +323,9 @@ fn parse_pane_fields_with_processes(
         return None;
     }
 
+    if pi_candidate(parts) {
+        return pi_pane(parts, process_snapshot?);
+    }
     let agent = AgentType::from_label(&parts[pane_line_field::AGENT])?;
     let current_command = parts[pane_line_field::PANE_CURRENT_COMMAND].as_str();
     let pane_pid: Option<u32> = parts[pane_line_field::PANE_PID].parse().ok();
@@ -430,13 +493,7 @@ fn detect_codex_permission_mode(args: &str) -> PermissionMode {
     PermissionMode::Default
 }
 
-fn process_snapshot_for_panes(all_panes_output: &str) -> Option<ProcessSnapshot> {
-    if !pane_output_needs_process_snapshot(all_panes_output) {
-        return None;
-    }
-    ProcessSnapshot::scan()
-}
-
+/// Only scan processes when an agent needs process-based identification.
 fn pane_output_needs_process_snapshot(all_panes_output: &str) -> bool {
     all_panes_output.lines().any(|line| {
         let parts = split_tmux_fields(line, '|');
@@ -444,8 +501,9 @@ fn pane_output_needs_process_snapshot(all_panes_output: &str) -> bool {
             return false;
         }
         let pane_fields = &parts[session_line_field::PANE_LINE_OFFSET..];
-        AgentType::from_label(&pane_fields[pane_line_field::AGENT])
-            .is_some_and(|agent| matches!(agent, AgentType::Codex | AgentType::OpenCode))
+        pi_candidate(pane_fields)
+            || AgentType::from_label(&pane_fields[pane_line_field::AGENT])
+                .is_some_and(|agent| matches!(agent, AgentType::Codex | AgentType::OpenCode))
     })
 }
 
@@ -775,7 +833,7 @@ mod tests {
             "running",            // 1: @pane_status
             "",                   // 2: @pane_attention
             "claude",             // 3: @pane_agent
-            "my-agent",           // 4: @pane_name
+            "my-agent",           // 4: pane_title
             "/home/user/project", // 5: pane_current_path
             "fish",               // 6: pane_current_command
             "",                   // 7: @pane_role
@@ -802,6 +860,31 @@ mod tests {
 
     fn field_strings(fields: &[&str]) -> Vec<String> {
         fields.iter().map(|field| (*field).to_string()).collect()
+    }
+
+    /// A live Pi child is required even when Node retains a plausible Pi title.
+    #[test]
+    fn pi_discovery_requires_a_live_pi_process() {
+        let mut fields = full_fields();
+        fields[pane_line_field::AGENT] = "";
+        fields[pane_line_field::PANE_CURRENT_COMMAND] = "node";
+        fields[pane_line_field::TITLE] = "π - project";
+        fields.push("waiting");
+        let line = format!("main|@1|1|app|1|1|{}", make_pane_line(&fields));
+        assert!(pane_output_needs_process_snapshot(&line));
+        let node = process_snapshot("456 12345 node node server.js\n");
+        let (sessions, _) = build_session_hierarchy(&line, Some(&node));
+        assert!(finalize_sessions(sessions).is_empty());
+
+        let pi = process_snapshot("456 12345 pi pi\n");
+        let (sessions, _) = build_session_hierarchy(&line, Some(&pi));
+        let sessions = finalize_sessions(sessions);
+        let pane = &sessions[0].windows[0].panes[0];
+        assert_eq!(pane.agent, AgentType::Pi);
+        assert_eq!(pane.status, PaneStatus::Waiting);
+        assert_eq!(pane.session_name, "pi · project");
+        assert_eq!(pane.path, "/home/user/project");
+        assert!(pane.prompt.is_empty());
     }
 
     #[test]
@@ -1243,7 +1326,7 @@ mod tests {
         // Field layout (pane_format):
         // 0:session_name|1:window_id|2:window_index|3:window_name|
         // 4:window_active|5:automatic-rename|6:pane_active|7:@pane_status|
-        // 8:@pane_attention|9:@pane_agent|10:@pane_name|
+        // 8:@pane_attention|9:@pane_agent|10:pane_title|
         // 11:pane_current_path|12:pane_current_command|13:@pane_role|
         // 14:pane_id|15:@pane_prompt|16:@pane_prompt_source|
         // 17:@pane_started_at|18:@pane_wait_reason|19:pane_pid|

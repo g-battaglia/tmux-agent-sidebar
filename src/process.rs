@@ -122,23 +122,37 @@ pub(crate) fn command_basename(command: &str) -> &str {
 
 /// Whether `info` looks like a live process for `agent_name`.
 ///
-/// Checks `comm` first, then *every* whitespace-separated token of `args`
-/// (not just the first) for a path-basename match. Checking beyond the
-/// first token matters for interpreter-launched agents — e.g. Hermes
-/// Agent installs as a venv script and runs as
-/// `.../venv/bin/python .../hermes-agent/hermes`, where `comm`/argv[0] is
-/// `python` and the agent's own name only appears as a later argument.
-/// Matching on exact basename equality (not a substring check) keeps this
-/// safe from false positives like `hermes-agent` incidentally containing
-/// `hermes`.
+/// Accept direct executables and interpreter-launched scripts. Do not scan
+/// arbitrary arguments: e.g. `node server.js pi` is not a Pi process.
 pub(crate) fn process_matches_agent(info: &ProcessInfo, agent_name: &str) -> bool {
     if command_basename(&info.comm) == agent_name {
         return true;
     }
 
-    info.args
-        .split_whitespace()
-        .any(|token| command_basename(token.trim_matches('"')) == agent_name)
+    let mut args = info.args.split_whitespace();
+    let Some(command) = args.next() else {
+        return false;
+    };
+    let executable = command_basename(command.trim_matches('"'));
+    if executable == agent_name {
+        return true;
+    }
+    if !matches!(
+        executable,
+        "node" | "nodejs" | "bun" | "deno" | "ruby" | "python" | "python3" | "bash" | "sh"
+    ) && !executable.starts_with("python3.")
+    {
+        return false;
+    }
+    for token in args {
+        if matches!(token, "-c" | "-e" | "--eval" | "--print" | "-p") {
+            return false;
+        }
+        if !token.starts_with('-') {
+            return command_basename(token.trim_matches('"')) == agent_name;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -206,6 +220,24 @@ mod tests {
         ));
     }
 
+    /// Ignore agent names passed as data or inline code, not executable names.
+    #[test]
+    fn process_matches_agent_ignores_unrelated_arguments() {
+        for args in [
+            "node server.js pi",
+            "node -e pi",
+            "echo /bin/pi",
+            "sh -c pi",
+        ] {
+            let info = ProcessInfo {
+                comm: "node".into(),
+                args: args.into(),
+            };
+            assert!(!process_matches_agent(&info, "pi"), "{args}");
+        }
+    }
+
+    /// Interpreter scripts must not be mistaken for dead agents.
     #[test]
     fn process_matches_agent_finds_interpreter_launched_script() {
         // Regression: Hermes Agent's installer runs it as a venv script —
