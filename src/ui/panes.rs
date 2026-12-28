@@ -413,7 +413,7 @@ pub(super) fn render_repo_popup(frame: &mut Frame, state: &mut AppState, area: R
 /// Put the notices and repository picker in the title above the fixed filters.
 fn render_agents_frame(frame: &mut Frame, state: &mut AppState, area: Rect) -> Rect {
     let theme = &state.theme;
-    // The border shows where keys go; only an explicit navigation key marks a row.
+    // The border shows where keys go, independently of the active agent.
     let agents_focused =
         state.focus_state.sidebar_focused && state.focus_state.focus != Focus::ActivityLog;
     let border = Style::default().fg(if agents_focused {

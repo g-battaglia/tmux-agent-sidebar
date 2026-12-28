@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import subprocess
 import sys
@@ -61,16 +62,15 @@ def exercise(home, bottom_height):
         return "48;5;239" in tm("capture-pane", "-ep", "-t", sidebar(work))
 
     def selected(work, name):
-        """Check the highlighted title, not the active-work-pane pointer."""
-        pane = sidebar(work)
-        lines = tm("capture-pane", "-pt", pane).splitlines()
-        title = next(
-            (i + 1 for i, text in enumerate(lines) if text.strip(" │") == name), None
-        )
-        if title is None:
-            return False
-        colored = tm("capture-pane", "-ept", pane).splitlines()
-        return title < len(colored) and "48;5;239" in colored[title]
+        """Inspect one frame: only the preview is shaded, only the local agent has ▸."""
+        colored = tm("capture-pane", "-ept", sidebar(work)).splitlines()
+        lines = [re.sub(r"\033\[[0-9;]*m", "", line) for line in colored]
+        active = {"%0": "alpha", "%1": "beta", "%2": "gamma"}[work]
+        titles = {line.strip(" │"): i + 1 for i, line in enumerate(lines[:-1])}
+        shaded = [i for i, line in enumerate(colored) if "48;5;239" in line]
+        pointers = [i for i, line in enumerate(lines) if "▸" in line]
+        expected = [titles[active]] if active in titles else []
+        return name in titles and shaded == [titles[name]] and pointers == expected
 
     def current():
         return tm("list-clients", "-F", "#{pane_id}")
@@ -159,15 +159,16 @@ def exercise(home, bottom_height):
         # Simulate a sidebar left focused in both a detached session and its inactive window.
         for work in ("%1", "%2"):
             tm("select-pane", "-t", sidebar(work))
-        # Simulate a slow click: tmux selects the pane before the app receives
-        # the mouse event. Even a full poll in that interval must not paint gray.
+        # A slow click must leave the highlight on the active title even if a
+        # different global cursor was saved. Focus only changes the border.
+        wait_for(lambda: selected("%0", "alpha"))
+        tm("set", "-g", "@sidebar_cursor", "2")
         drain_client()
         tm("select-pane", "-t", sidebar("%0"))
         wait_for(lambda: current() == sidebar("%0"))
         time.sleep(1.15)
-        passive_flash = b"48;5;239" in drain_client() or cursor("%0")
-        print("Highlight on passive focus:", passive_flash)
-        assert not passive_flash, "A focus change must not start keyboard selection"
+        assert selected("%0", "alpha"), "Passive focus moved the active highlight"
+        drain_client()
         if bottom_height:
             pane = sidebar("%0")
 
@@ -184,7 +185,7 @@ def exercise(home, bottom_height):
             os.write(master, b"\033[B\033[B")
             wait_for(lambda: selected("%0", "gamma"))
             os.write(master, b"\033[B")
-            wait_for(lambda: borders(240, 153) and not cursor("%0"))
+            wait_for(lambda: borders(240, 153) and selected("%0", "alpha"))
             initial_filter = tm("show", "-gqv", "@sidebar_filter")
             for expected in ["git", "activity"]:
                 os.write(master, b"\t")
@@ -224,13 +225,23 @@ def exercise(home, bottom_height):
             wait_for(lambda: selected("%0", expected))
         assert b"48;5;239" in drain_client(), "Keyboard cursor was never painted"
         tm("send-keys", "-t", sidebar("%0"), "Escape")
-        wait_for(lambda: not cursor("%0"))
+        wait_for(lambda: selected("%0", "alpha"))
         os.write(master, b"\033[B")
         wait_for(lambda: selected("%0", "beta"))
-        tm("select-pane", "-t", "%0")
-        wait_for(lambda: not cursor("%0"))
-        time.sleep(1.2)  # Allow a complete periodic refresh in every hidden window.
-        stale = [work for work in ("%1", "%2") if cursor(work)]
+        time.sleep(1.2)  # An ordinary refresh cannot move the keyboard preview.
+        assert selected("%0", "beta")
+        os.write(master, b"\r")
+        wait_for(lambda: current() == "%1" and selected("%1", "beta"))
+        wait_for(lambda: selected("%0", "alpha"))
+        tm("select-pane", "-t", sidebar("%1"))
+        os.write(master, b"\033[A")
+        wait_for(lambda: selected("%1", "alpha"))
+        os.write(master, b"\r")
+        wait_for(lambda: current() == "%0" and selected("%0", "alpha"))
+        wait_for(lambda: selected("%1", "beta") and selected("%2", "gamma"))
+        print(
+            "OK: arrows move only the background; Enter joins it with ▸ and Esc cancels"
+        )
         tm(
             "set-hook",
             "-g",
@@ -239,19 +250,15 @@ def exercise(home, bottom_height):
         )
         drain_client()
         route = [("gamma", "%2"), ("beta", "%1"), ("alpha", "%0")]
-        flashes = []
         for target, work in route * 4:
+            # tmux can display the destination's cached frame before a refresh.
+            # Check both sides of each switch, not only the eventual repaint.
+            assert selected(work, target), "Stale highlight in hidden window"
             click(target)
             wait_for(lambda: current() == work)
-            if b"48;5;239" in drain_client() or cursor(work):
-                flashes.append(target)
+            assert selected(work, target), "Wrong highlight on arrival"
+            drain_client()
         visited = tm("show", "-gqv", "@visited")
-        print(
-            f"Hidden cursors: {stale}; session switches: {visited}; flashes: {flashes}"
-        )
-        assert not stale and not flashes, (
-            "Unexpected keyboard selection during mouse navigation"
-        )
         # tmux fires client-session-changed even for a switch-client within session two.
         assert visited == "@2,@1,@0," * 4, (
             "Expected direct jumps without an intermediate window"
@@ -276,7 +283,7 @@ def exercise(home, bottom_height):
         wait_for(lambda: selected("%0", "gamma"))
         wait_for(lambda: tm("show", "-gqv", "@sidebar_scroll") == "4")
         os.write(master, b"\033[<64;5;4M")
-        wait_for(lambda: not cursor("%0"))
+        wait_for(lambda: tm("show", "-gqv", "@sidebar_scroll") == "1" and cursor("%0"))
         os.write(master, b"\033[<64;5;4M")
         wait_for(lambda: all_at("alpha"))
         drain_client()

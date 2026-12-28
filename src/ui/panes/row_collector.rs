@@ -94,10 +94,15 @@ pub(super) fn collect(state: &AppState, width: u16) -> CollectedRows {
         collected.line_to_row.push(None);
 
         for (pane, git_info) in filtered_panes.iter() {
-            let is_selected = state.focus_state.pane_cursor_visible()
-                && row_index == state.global.selected_pane_row;
-
             let is_active = state.focus_state.focused_pane_id.as_ref() == Some(&pane.pane_id);
+            // In the Agents panel the background rests on the local work pane.
+            // Keyboard navigation borrows it without moving the active pointer.
+            // Never use a saved global row for the resting highlight.
+            let is_selected = if state.focus_state.pane_cursor_visible() {
+                row_index == state.global.selected_pane_row
+            } else {
+                state.agents_frame && is_active
+            };
 
             let pane_state = state.pane_state(&pane.pane_id);
             let ports = pane_state.map(|s| s.ports.as_slice());
@@ -175,6 +180,53 @@ mod tests {
             sidebar_spawned: false,
             bg_shell_cmd: None,
         }
+    }
+
+    /// A keyboard preview moves the only background, not the active pointer.
+    /// Reordering agents must not change the target of a subsequent Enter.
+    #[test]
+    fn framed_selection_tracks_pane_identity_instead_of_saved_row() {
+        let mut state = AppState::new("%0".into());
+        state.agents_frame = true;
+        state.focus_state.focused_pane_id = Some("%1".into());
+        state.repo_groups = vec![RepoGroup {
+            name: "repo".into(),
+            has_focus: true,
+            panes: ["%1", "%2"]
+                .map(|id| (make_pane(id, PaneStatus::Running), PaneGitInfo::default()))
+                .into(),
+        }];
+        state.rebuild_row_targets();
+        state.global.selected_pane_row = 1;
+        let indicators = |state: &AppState| {
+            let rows = collect(state, 33);
+            rows.lines
+                .iter()
+                .skip(1)
+                .map(|line| {
+                    let marker = &line.spans[0];
+                    (
+                        marker.content == "▸",
+                        marker.style.bg == Some(state.theme.selection_bg),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(indicators(&state), [(true, true), (false, false)]);
+        state.focus_state.set_sidebar_focused(true);
+        assert_eq!(indicators(&state), [(true, true), (false, false)]);
+        state.focus_state.begin_keyboard_navigation();
+        assert_eq!(indicators(&state), [(true, false), (false, true)]);
+        state.repo_groups[0].panes.swap(0, 1);
+        state.rebuild_row_targets();
+        assert_eq!(indicators(&state), [(false, true), (true, false)]);
+        assert_eq!(state.selected_pane().unwrap().pane_id, "%2");
+        state.repo_groups[0].panes.remove(0);
+        state.rebuild_row_targets();
+        assert!(!state.focus_state.pane_cursor_visible());
+        assert_eq!(indicators(&state), [(true, true)]);
+        state.focus_state.focused_pane_id = Some("%99".into());
+        assert_eq!(indicators(&state), [(false, false)]);
     }
 
     #[test]

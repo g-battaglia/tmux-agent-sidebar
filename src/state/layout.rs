@@ -86,6 +86,16 @@ impl AppState {
             self.global.save_repo_filter();
         }
 
+        // New agents and status changes can reorder a list while the user is
+        // choosing a destination. Keep Enter tied to the highlighted pane ID.
+        let preview = if self.focus_state.keyboard_navigation {
+            self.layout
+                .pane_row_targets
+                .get(self.global.selected_pane_row)
+                .map(|target| target.pane_id.clone())
+        } else {
+            None
+        };
         self.layout.pane_row_targets.clear();
         for group in &self.repo_groups {
             if !self.global.repo_filter.matches_group(&group.name) {
@@ -97,6 +107,19 @@ impl AppState {
                         pane_id: pane.pane_id.clone(),
                     });
                 }
+            }
+        }
+        if let Some(id) = preview {
+            if let Some(index) = self
+                .layout
+                .pane_row_targets
+                .iter()
+                .position(|target| target.pane_id == id)
+            {
+                self.global.selected_pane_row = index;
+            } else {
+                // Cancel the preview, but do not steal focus from Activity/Git.
+                self.focus_state.keyboard_navigation = false;
             }
         }
         if self.global.selected_pane_row >= self.layout.pane_row_targets.len()
