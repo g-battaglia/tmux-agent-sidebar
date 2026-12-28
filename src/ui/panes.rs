@@ -423,34 +423,67 @@ fn render_secondary_header_into(frame: &mut Frame, state: &mut AppState, area: R
     frame.render_widget(Paragraph::new(vec![line]), area);
 }
 
-fn compute_scroll_offset(state: &mut AppState, total_lines: usize, list_area: Rect) -> usize {
-    state.scrolls.panes.total_lines = total_lines;
-    state.scrolls.panes.visible_height = list_area.height as usize;
-
-    // Auto-scroll to keep selected agent visible
+/// Follow the keyboard cursor while navigating, otherwise the actual work pane.
+/// Never treat an unrelated row as active when filters hide the current agent.
+fn follow_row(state: &AppState) -> Option<usize> {
+    let targets = &state.layout.pane_row_targets;
     if state.focus_state.sidebar_focused && state.focus_state.focus == Focus::Panes {
-        let mut first_line: Option<usize> = None;
-        let mut last_line: Option<usize> = None;
-        for (i, mapping) in state.layout.line_to_row.iter().enumerate() {
-            if *mapping == Some(state.global.selected_pane_row) {
-                if first_line.is_none() {
-                    first_line = Some(i);
-                }
-                last_line = Some(i);
-            }
-        }
-        if let (Some(first), Some(last)) = (first_line, last_line) {
-            let visible_h = list_area.height as usize;
-            let offset = state.scrolls.panes.offset;
-            if first < offset {
-                state.scrolls.panes.offset = first.saturating_sub(1);
-            } else if last >= offset + visible_h {
-                state.scrolls.panes.offset = (last + 1).saturating_sub(visible_h);
-            }
-        }
+        let index = state.global.selected_pane_row;
+        return (index < targets.len()).then_some(index);
     }
+    let active = state.focus_state.focused_pane_id.as_deref()?;
+    targets.iter().position(|target| target.pane_id == active)
+}
 
-    state.scrolls.panes.offset
+/// Reveal a new target once, prioritizing the title over long prompts.
+/// Leave ordinary redraws alone unless a shorter list requires clamping.
+fn compute_scroll_offset(state: &mut AppState, total_lines: usize, list_area: Rect) -> usize {
+    let height = usize::from(list_area.height);
+    let row = follow_row(state);
+    let scroll = &mut state.scrolls.panes;
+    let resized = scroll.visible_height != height;
+    scroll.total_lines = total_lines;
+    scroll.visible_height = height;
+    scroll.offset = scroll.offset.min(total_lines.saturating_sub(height));
+
+    let Some(index) = row.filter(|_| height > 0) else {
+        state.scrolls.revealed_pane = None;
+        return scroll.offset;
+    };
+    // A wheel scroll and a periodic redraw must not fight over the viewport.
+    // Compare pane IDs rather than indices: other agents can appear above us.
+    let id = &state.layout.pane_row_targets[index].pane_id;
+    if !resized && state.scrolls.revealed_pane.as_ref() == Some(id) {
+        return scroll.offset;
+    }
+    let lines = &state.layout.line_to_row;
+    let Some(first) = lines.iter().position(|line| *line == Some(index)) else {
+        return scroll.offset;
+    };
+    state.scrolls.revealed_pane = Some(id.clone());
+    // Preserve the full keyboard preview when it fits. For the work pane,
+    // optional prompt text below the metadata must not force scrolling.
+    let depth = if state.focus_state.sidebar_focused && state.focus_state.focus == Focus::Panes {
+        height
+    } else {
+        height.min(2)
+    };
+    let needed = lines[first..]
+        .iter()
+        .take(depth)
+        .take_while(|line| **line == Some(index))
+        .count();
+    if first < scroll.offset {
+        // Include the repo heading if it fits, never at the expense of the title.
+        scroll.offset = if needed < height {
+            first.saturating_sub(1)
+        } else {
+            first
+        };
+    } else if first + needed > scroll.offset + height {
+        scroll.offset = first + needed - height;
+    }
+    scroll.offset
 }
 
 fn render_pane_rows(

@@ -50,7 +50,7 @@ pub(super) fn collect(state: &AppState, width: u16) -> CollectedRows {
             .focus_state
             .focused_pane_id
             .as_ref()
-            .is_some_and(|fid| group.panes.iter().any(|(p, _)| p.pane_id == *fid));
+            .is_some_and(|fid| filtered_panes.iter().any(|(p, _)| p.pane_id == *fid));
 
         // Plain repo header at column 0, with a `[+]` spawn button
         // right-aligned on the same row. Only rendered when the group

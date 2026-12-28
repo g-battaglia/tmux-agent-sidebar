@@ -116,7 +116,7 @@ fn snapshot_git_status_tab_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │feature/sidebar       ↑2↓1│
     │+42/-15            3 files│
@@ -155,7 +155,7 @@ fn snapshot_git_clean_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │    Working tree clean    │
     ╰──────────────────────────╯
@@ -191,7 +191,7 @@ fn snapshot_activity_tab_active_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │10:32                 Edit│
     │  src/main.rs             │
@@ -230,7 +230,7 @@ fn activity_tab_leaves_one_blank_row_above_entries() {
     insta::assert_snapshot!(render_to_string(&mut state, 28, 24), @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │10:32                 Edit│
     │  src/main.rs             │
@@ -356,7 +356,7 @@ fn snapshot_git_full_info_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                      │
     │+120/-30           3 files│
@@ -530,7 +530,7 @@ fn snapshot_git_long_filename_truncated_ui() {
     insta::assert_snapshot!(plain, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                      │
     │                   2 files│
@@ -620,7 +620,7 @@ fn snapshot_git_more_than_5_files() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                      │
     │                   7 files│
@@ -647,7 +647,7 @@ fn snapshot_git_more_than_5_files() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                      │
     │                   7 files│
@@ -818,7 +818,7 @@ fn snapshot_subagents_tree_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                                    — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
         ├ Explore #1
         ├ Plan #2
         └ Explore #2
@@ -855,7 +855,7 @@ fn snapshot_subagent_long_name_truncated_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
         ├ superpowers:code-revi…
         └ claude-code-guide #2
     ╭ Activity │ Git ──────────╮
@@ -891,7 +891,7 @@ fn snapshot_activity_empty_centered_ui() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
     project
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -922,7 +922,7 @@ fn snapshot_git_clean_centered_ui() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
     project
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │    Working tree clean    │
@@ -961,7 +961,7 @@ fn snapshot_git_branch_loaded_no_changes_shows_inline_clean() {
     insta::assert_snapshot!(plain, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                      │
     │──────────────────────────│
@@ -996,7 +996,7 @@ fn snapshot_git_no_data_shows_centered_clean() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │    Working tree clean    │
     ╰──────────────────────────╯
@@ -1175,8 +1175,8 @@ fn snapshot_branch_truncated_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     dotfiles                   +
-    ┃ ● claude
-    ┃   feature/tmux-sidebar-da…
+    ▸ ● claude
+        feature/tmux-sidebar-da…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1235,7 +1235,7 @@ fn snapshot_git_staged_unstaged_untracked_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                    #5│
     │+12/-3             4 files│
@@ -1285,7 +1285,7 @@ fn snapshot_git_long_branch_with_pr_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │feature/very-long-br… #123│
     │+5/-2              1 files│
@@ -1330,7 +1330,7 @@ fn snapshot_git_staged_only_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    project
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │main                      │
     │+20/-0             1 files│
@@ -1376,7 +1376,7 @@ fn snapshot_git_many_files_more_indicator_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │dev                       │
     │                   7 files│
@@ -1429,7 +1429,7 @@ fn snapshot_git_more_than_10_files_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │dev                       │
     │                  12 files│
@@ -1496,7 +1496,7 @@ fn snapshot_focused_group_active_border_styled() {
      ≡[fg:111]2[fg:255]  ●[fg:245]1[fg:255]  ◎[fg:245]0[fg:245]  ◐[fg:245]0[fg:245]  ○[fg:245]1[fg:255]  ✕[fg:245]0[fg:245]
     ⓘ[fg:221]                        —[fg:252] ▾[fg:252]
     d[fg:153]o[fg:153]t[fg:153]f[fg:153]i[fg:153]l[fg:153]e[fg:153]s[fg:153]
-    ┃[fg:153,bg:239] [bg:239]●[fg:82,bg:239] [fg:174,bg:239]c[fg:174,bg:239]l[fg:174,bg:239]a[fg:174,bg:239]u[fg:174,bg:239]d[fg:174,bg:239]e[fg:174,bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239]
+    ▸[fg:153,bg:239] [bg:239]●[fg:82,bg:239] [fg:174,bg:239]c[fg:174,bg:239]l[fg:174,bg:239]a[fg:174,bg:239]u[fg:174,bg:239]d[fg:174,bg:239]e[fg:174,bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239] [bg:239]
 
     m[fg:255]y[fg:255]-[fg:255]a[fg:255]p[fg:255]p[fg:255]
       ○[fg:110] [fg:141]c[fg:141]o[fg:141]d[fg:141]e[fg:141]x[fg:141]
@@ -1548,7 +1548,7 @@ fn test_pet_enabled_preserves_bottom_panel_border() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                                    — ▾
     project
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
       ▄ ▄
      ▄▀▀▀▄                             ████

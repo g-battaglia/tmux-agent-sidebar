@@ -16,6 +16,8 @@ impl ScrollState {
 #[derive(Debug, Clone, Default)]
 pub struct ScrollStates {
     pub panes: ScrollState,
+    /// Reveal each navigation target once, not on every redraw or status change.
+    pub(crate) revealed_pane: Option<String>,
     pub git: ScrollState,
 }
 

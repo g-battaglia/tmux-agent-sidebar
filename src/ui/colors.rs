@@ -8,7 +8,7 @@ use crate::tmux::{self, AgentType, PaneStatus};
 #[derive(Debug, Clone)]
 pub struct ColorTheme {
     /// Accent color shared by every "active / focused" affordance:
-    /// the `┃` marker on the active pane, the focused repo header, the
+    /// the `▸` pointer on the active pane, the focused repo header, the
     /// bottom panel border when Activity/Git is focused, and the repo
     /// popup border.
     pub accent: Color,

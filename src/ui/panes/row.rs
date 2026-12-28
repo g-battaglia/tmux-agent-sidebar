@@ -14,7 +14,7 @@ use body::{
     wait_reason_row,
 };
 use branch::branch_ports_row;
-use ctx::{RowCtx, SELECTION_MARKER};
+use ctx::{ACTIVE_MARKER, RowCtx};
 #[cfg(test)]
 use status::running_icon_for;
 use status::status_row;
@@ -44,36 +44,34 @@ pub(super) fn render_pane_lines_with_ports(
         Some(c) => style.bg(c),
         None => style,
     };
-    // The left marker `┃` highlights the pane that is currently focused in
-    // tmux (`active`). To keep the active accent compact, it only appears on
-    // the status row and the branch/ports row (when present) — never on
-    // deeper details like task progress or prompt wrapping. The sidebar
-    // cursor position (`selected`) still paints the full pane with the
-    // selection background.
-    let marker_ctx = RowCtx {
-        marker_char: if active { SELECTION_MARKER } else { " " },
-        marker_style: if active {
-            apply_bg(Style::default().fg(theme.accent))
-        } else {
-            apply_bg(Style::default())
-        },
+    // Optional metadata must never change the size of the active pointer.
+    // The keyboard cursor still highlights the title and metadata together.
+    let metadata_ctx = RowCtx {
+        marker_char: " ",
+        marker_style: apply_bg(Style::default()),
         inner_width: width.saturating_sub(2),
         theme,
         bg,
         active,
     };
+    let title_ctx = RowCtx {
+        marker_char: if active { ACTIVE_MARKER } else { " " },
+        marker_style: if active {
+            apply_bg(Style::default().fg(theme.accent))
+        } else {
+            metadata_ctx.marker_style
+        },
+        ..metadata_ctx
+    };
     let plain_ctx = RowCtx {
-        marker_char: " ",
         marker_style: Style::default(),
-        inner_width: width.saturating_sub(2),
-        theme,
         bg: None,
-        active,
+        ..metadata_ctx
     };
 
     let mut out: Vec<Line<'static>> = Vec::with_capacity(8);
-    out.push(status_row(pane, &marker_ctx, icons, spinner_frame, now));
-    if let Some(line) = branch_ports_row(git_info, ports, pane.sidebar_spawned, &marker_ctx) {
+    out.push(status_row(pane, &title_ctx, icons, spinner_frame, now));
+    if let Some(line) = branch_ports_row(git_info, ports, pane.sidebar_spawned, &metadata_ctx) {
         out.push(line);
     }
     let ctx = &plain_ctx;
@@ -1116,10 +1114,9 @@ mod tests {
             0,
         );
 
-        // The status row (line 0) must start with the SELECTION_MARKER in the
-        // accent fg; no BOLD is applied to the title span.
+        // Only the title carries the active pointer. Its text stays unbolded.
         let marker_span = &lines[0].spans[0];
-        assert_eq!(marker_span.content, SELECTION_MARKER);
+        assert_eq!(marker_span.content, ACTIVE_MARKER);
         assert_eq!(marker_span.style.fg, Some(theme.accent));
 
         let title_span = lines[0]

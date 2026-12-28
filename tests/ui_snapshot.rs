@@ -31,7 +31,7 @@ fn snapshot_single_agent_idle_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -65,7 +65,7 @@ fn snapshot_secondary_header_without_notices() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
                              — ▾
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -95,7 +95,7 @@ fn snapshot_secondary_header_long_repo_filter_truncated() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ  very-long-repository-n… ▾
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -129,7 +129,7 @@ fn snapshot_version_banner_does_not_duplicate_in_scroll_area() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
     project
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ");
 }
@@ -157,7 +157,7 @@ fn snapshot_single_agent_running_with_elapsed() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     dotfiles
-    ┃ ● claude              2m5s
+    ▸ ● claude              2m5s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -188,7 +188,7 @@ fn snapshot_long_session_name_truncated_keeps_elapsed_visible() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     dotfiles
-    ┃ ● this-is-a-ridiculo… 2m5s
+    ▸ ● this-is-a-ridiculo… 2m5s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -217,7 +217,7 @@ fn running_spinner_different_frame() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -246,7 +246,7 @@ fn snapshot_agent_with_prompt_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
-    ┃ ○ claude
+    ▸ ○ claude
         fix the bug
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -276,7 +276,7 @@ fn snapshot_agent_with_japanese_prompt_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
+    ▸ ● claude
         こ れ っ て 今 1時 間 経 っ て い
         る け ど 、 起 動 し て 確 認 し て
         も 問 題 な い ？
@@ -348,7 +348,7 @@ fn snapshot_two_agents_same_window_ui() {
     insta::assert_snapshot!(output, @r"
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
+    ▸ ● claude
         fix the bug
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -395,7 +395,7 @@ fn snapshot_two_windows_ui() {
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
     project-a
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -444,7 +444,7 @@ fn snapshot_multi_session_ui() {
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
     dotfiles
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -473,7 +473,7 @@ fn snapshot_wait_reason_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐1  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ◐ claude
+    ▸ ◐ claude
         permission required
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -503,7 +503,7 @@ fn snapshot_auto_rename_window_title_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -550,7 +550,7 @@ fn snapshot_activity_log_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │10:32                 Edit│
     │  src/main.rs             │
@@ -589,7 +589,7 @@ fn snapshot_activity_log_long_label_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │10:32                 Read│
     │  config/tmux-agent-sideba│
@@ -623,7 +623,7 @@ fn snapshot_prompt_wrapping_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
-    ┃ ○ claude
+    ▸ ○ claude
         Please fix the
         authentication bug in
         the login flow that cau…
@@ -655,7 +655,7 @@ fn snapshot_selected_unfocused_ui() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
     project
-    ┃ ○ claude
+    ▸ ○ claude
         Waiting for prompt…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -685,7 +685,7 @@ fn snapshot_error_state_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○0  ✕1
     ⓘ                        — ▾
-    ┃ ✕ claude
+    ▸ ✕ claude
         something broke
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -715,7 +715,7 @@ fn snapshot_narrow_width_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○
     ⓘ              — ▾
-    ┃ ○ claude
+    ▸ ○ claude
         hello world
     ╭ Activity │ Git ╮
     │ No activity yet│
@@ -765,8 +765,8 @@ fn snapshot_worktree_branch_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
-    ┃   + feature/sidebar
+    ▸ ● claude
+        + feature/sidebar
         fix bug
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -793,8 +793,8 @@ fn snapshot_worktree_long_branch_truncated_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
-    ┃   + feature/very-long-bra…
-        Waiting for prompt…
+    ▸ ○ claude
+        + feature/very-long-bra…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -817,11 +817,12 @@ fn snapshot_long_branch_with_ports_ui() {
     }]);
     state.set_pane_ports("%1", vec![3000, 5173]);
 
-    let output = render_to_string(&mut state, 40, 24);
+    let output = render_to_string(&mut state, 40, 25);
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                                    — ▾
-    ┃   feature/sidebar/really…  :3000, 5173
+    ▸ ● claude
+        feature/sidebar/really…  :3000, 5173
     ╭ Activity │ Git ──────────────────────╮
     │            No activity yet           │
     ╰──────────────────────────────────────╯
@@ -846,10 +847,11 @@ fn snapshot_task_progress_partial_ui() {
         }),
     );
 
-    let output = render_to_string(&mut state, 28, 25);
+    let output = render_to_string(&mut state, 28, 26);
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
+    ▸ ● claude
         ✔◼◻ 1/3
         working
     ╭ Activity │ Git ──────────╮
@@ -876,7 +878,7 @@ fn snapshot_task_progress_all_completed_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
+    ▸ ● claude
         ✔✔ 2/2
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -903,7 +905,7 @@ fn snapshot_task_progress_all_pending_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
+    ▸ ● claude
         ◻◻◻ 0/3
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -948,8 +950,8 @@ fn snapshot_all_elements_combined_ui() {
      ≡1  ●0  ◎0  ◐1  ○0  ✕0
     ⓘ                          — ▾
     project                      +
-    ┃ ◐ claude auto
-    ┃   main
+    ▸ ◐ claude auto
+        main
         ✔◼ 1/2
         ├ Explore #1
         └ Plan #2
@@ -975,7 +977,7 @@ fn snapshot_response_japanese_ui() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                          — ▾
     project
-    ┃ ○ claude
+    ▸ ○ claude
       ▷ 修 正 が 完 了 し ま し た 。 テ ス ト
         も 全 て 通 っ て い ま す 。
     ╭ Activity │ Git ────────────╮
@@ -1012,7 +1014,7 @@ fn snapshot_three_groups_middle_focused_ui() {
     repo-a
       ● claude
     repo-b
-    ┃ ○ codex
+    ▸ ○ codex
         Waiting for prompt…
     repo-c
       ○ claude
@@ -1037,7 +1039,7 @@ fn snapshot_bypass_all_badge_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude !
+    ▸ ● claude !
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1056,7 +1058,7 @@ fn snapshot_full_auto_badge_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude auto
+    ▸ ● claude auto
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1075,7 +1077,7 @@ fn snapshot_plan_badge_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude plan
+    ▸ ● claude plan
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1094,7 +1096,7 @@ fn snapshot_accept_edits_badge_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude edit
+    ▸ ● claude edit
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1123,8 +1125,8 @@ fn snapshot_response_with_branch_ui() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                              — ▾
     project                          +
-    ┃ ○ claude
-    ┃   feature/ui-v2
+    ▸ ○ claude
+        feature/ui-v2
       ▷ Done. All tests are green.
     ╭ Activity │ Git ────────────────╮
     │         No activity yet        │
@@ -1145,7 +1147,7 @@ fn snapshot_wait_reason_elicitation_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐1  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ◐ claude
+    ▸ ◐ claude
         waiting for selection
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -1164,7 +1166,7 @@ fn snapshot_wait_reason_unknown_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐1  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ◐ claude
+    ▸ ◐ claude
         some_future_reason
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -1185,7 +1187,7 @@ fn snapshot_wait_reason_permission_denied_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐1  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ◐ claude
+    ▸ ◐ claude
         permission denied
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
@@ -1214,8 +1216,8 @@ fn snapshot_worktree_with_name_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
-    ┃   + auth-wt: feat/auth
+    ▸ ● claude
+        + auth-wt: feat/auth
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1241,8 +1243,8 @@ fn snapshot_worktree_name_same_as_branch_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ● claude
-    ┃   + feat/auth
+    ▸ ● claude
+        + feat/auth
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1299,7 +1301,7 @@ fn snapshot_activity_all_tool_types_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │10:07                Agent│
     │  Explore codebase        │
@@ -1338,7 +1340,7 @@ fn snapshot_focus_activity_log_ui() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ──────────╮
     │10:00                 Read│
     │  file.rs                 │
@@ -1363,7 +1365,7 @@ fn right_border_narrow_width_with_badge() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕
     ⓘ                  — ▾
-    ┃ ● claude !    2h0m0s
+    ▸ ● claude !    2h0m0s
         fix the issue
     ╭ Activity │ Git ────╮
     │   No activity yet  │
@@ -1413,7 +1415,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude          1h30m32s
+    ▸ ● claude          1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1422,7 +1424,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude auto     1h30m32s
+    ▸ ● claude auto     1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1431,7 +1433,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude dontAsk  1h30m32s
+    ▸ ● claude dontAsk  1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1440,7 +1442,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude plan     1h30m32s
+    ▸ ● claude plan     1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1449,7 +1451,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude edit     1h30m32s
+    ▸ ● claude edit     1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1458,7 +1460,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● claude !        1h30m32s
+    ▸ ● claude !        1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1467,7 +1469,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● codex           1h30m32s
+    ▸ ● codex           1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1476,7 +1478,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● codex auto      1h30m32s
+    ▸ ● codex auto      1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1485,7 +1487,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● codex dontAsk   1h30m32s
+    ▸ ● codex dontAsk   1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1494,7 +1496,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● codex plan      1h30m32s
+    ▸ ● codex plan      1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1503,7 +1505,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● codex edit      1h30m32s
+    ▸ ● codex edit      1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1512,7 +1514,7 @@ fn right_border_all_permission_modes_and_agents() {
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
     project
-    ┃ ● codex !         1h30m32s
+    ▸ ● codex !         1h30m32s
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -1538,7 +1540,7 @@ fn snapshot_filter_bar_shows_counts() {
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                          — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
     ╰────────────────────────────╯
@@ -1563,7 +1565,7 @@ fn snapshot_filter_running_hides_idle() {
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                          — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
     ╰────────────────────────────╯
@@ -1616,7 +1618,7 @@ fn snapshot_filter_hides_empty_groups() {
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                          — ▾
     repo-a
-    ┃ ● claude
+    ▸ ● claude
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
     ╰────────────────────────────╯
@@ -1641,7 +1643,7 @@ fn snapshot_filter_all_shows_everything() {
      ≡2  ●1  ◎0  ◐0  ○1  ✕0
     ⓘ                          — ▾
     project
-    ┃ ● claude
+    ▸ ● claude
       ○ codex
         Waiting for prompt…
     ╭ Activity │ Git ────────────╮
@@ -1728,7 +1730,7 @@ fn snapshot_filter_error_shows_agents() {
     insta::assert_snapshot!(output, @r"
      ≡2  ●1  ◎0  ◐0  ○0  ✕1
     ⓘ                          — ▾
-    ┃ ✕ claude
+    ▸ ✕ claude
         something broke
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
@@ -1754,7 +1756,7 @@ fn snapshot_filter_waiting_shows_only_waiting() {
     insta::assert_snapshot!(output, @r"
      ≡2  ●0  ◎0  ◐1  ○1  ✕0
     ⓘ                          — ▾
-    ┃ ◐ claude
+    ▸ ◐ claude
         permission required
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
@@ -1802,8 +1804,8 @@ fn snapshot_repo_header_shows_spawn_plus_button() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                          — ▾
     proj                         +
-    ┃ ○ claude
-    ┃   main
+    ▸ ○ claude
+        main
         Waiting for prompt…
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
@@ -1821,8 +1823,8 @@ fn snapshot_spawn_modal_default_state() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ╭ Spawn worktree ──────────────╮▾
     p│                              │+
-    ┃│ NAME                         │
-    ┃│ █                            │
+    ▸│ NAME                         │
+     │ █                            │
      │ AGENT                        │
      │ claude                       │
      │ MODE                         │
@@ -1880,8 +1882,8 @@ fn snapshot_spawn_modal_advance_fields_cycles_agent_and_mode() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ╭ Spawn worktree ──────────────╮▾
     p│                              │+
-    ┃│ NAME                         │
-    ┃│ add login                    │
+    ▸│ NAME                         │
+     │ add login                    │
      │ AGENT                        │
      │ codex                        │
      │ MODE                         │
@@ -1906,8 +1908,8 @@ fn snapshot_spawn_modal_tail_fits_long_task_name() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ╭ Spawn worktree ──────────────╮▾
     p│                              │+
-    ┃│ NAME                         │
-    ┃│ …re-authentication-pipeline█ │
+    ▸│ NAME                         │
+     │ …re-authentication-pipeline█ │
      │ AGENT                        │
      │ claude                       │
      │ MODE                         │
@@ -1961,8 +1963,8 @@ fn snapshot_spawn_modal_compact_layout_in_short_agent_area() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                                    — ▾
     proj╭ Spawn worktree ──────────────╮   +
-    ┃ ○ │ hi█                          │
-    ┃   │ claude                       │
+    ▸ ○ │ hi█                          │
+        │ claude                       │
         │ default                      │
         ╰──────────────────────────────╯
     ╭ Activity │ Git ──────────────────────╮
@@ -1982,8 +1984,8 @@ fn snapshot_spawn_modal_compact_layout_shows_inline_error() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ   ╭ Spawn worktree ──────────────╮ — ▾
     proj│ █                            │   +
-    ┃ ○ │ claude                       │
-    ┃   │ default                      │
+    ▸ ○ │ claude                       │
+        │ default                      │
         │ name is empty                │
         ╰──────────────────────────────╯
     ╭ Activity │ Git ──────────────────────╮
@@ -2031,8 +2033,8 @@ fn snapshot_sidebar_spawned_pane_appends_trailing_remove_marker() {
      ≡2  ●0  ◎0  ◐0  ○2  ✕0
     ⓘ                          — ▾
     proj                         +
-    ┃ ○ claude
-    ┃   + main
+    ▸ ○ claude
+        + main
         Waiting for prompt…
       ○ claude
         + feat/x                 ×
@@ -2238,8 +2240,8 @@ fn snapshot_remove_confirm_modal_shows_three_options() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                                              — ▾
     proj                                             +
-    ┃ ○ claude
-    ┃   main   ╭ add-login ───────────────╮
+    ▸ ○ claude
+        main   ╭ add-login ───────────────╮
         Waiting│[y] remove worktree       │
                │[c] close window only     │
                │[n] cancel                │
@@ -2264,8 +2266,7 @@ fn snapshot_spawn_modal_shows_inline_error_when_task_empty() {
      ╭ Spawn worktree ──────────────╮
     ⓘ│                              │▾
     p│ NAME                         │+
-    ┃│ █                            │
-    ┃│                              │
+    ▸│ █                            │
      │ AGENT                        │
      │ claude                       │
      │ MODE                         │
@@ -2310,8 +2311,8 @@ fn snapshot_remove_confirm_modal_shows_inline_error() {
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                                              — ▾
     proj                                             +
-    ┃ ○ claude ╭ add-login ───────────────╮
-    ┃   main   │[y] remove worktree       │
+    ▸ ○ claude ╭ add-login ───────────────╮
+        main   │[y] remove worktree       │
         Waiting│[c] close window only     │
                │[n] cancel                │
                │git: worktree has uncommi…│
@@ -2344,7 +2345,7 @@ fn snapshot_background_status_shows_bg_command_row() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎1  ◐0  ○0  ✕0
     ⓘ                            — ▾
-    ┃ ◎ claude
+    ▸ ◎ claude
         $ npm run dev
     ╭ Activity │ Git ──────────────╮
     │        No activity yet       │
@@ -2375,7 +2376,7 @@ fn snapshot_running_pane_still_shows_live_bg_command() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                            — ▾
-    ┃ ● claude                   10s
+    ▸ ● claude                   10s
         $ cargo watch
     ╭ Activity │ Git ──────────────╮
     │        No activity yet       │
@@ -2405,7 +2406,7 @@ fn snapshot_background_long_command_truncates_with_ellipsis() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎1  ◐0  ○0  ✕0
     ⓘ                        — ▾
-    ┃ ◎ claude
+    ▸ ◎ claude
         $ cargo run --bin very-…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
