@@ -56,7 +56,7 @@ impl AppState {
         sidebar_focused: bool,
         sessions: Vec<SessionInfo>,
     ) {
-        self.focus_state.sidebar_focused = sidebar_focused;
+        self.focus_state.set_sidebar_focused(sidebar_focused);
         // Hook-backed panes arrive with an empty `session_name`, and the
         // per-pane label walk only runs while the map is dirty — so carry
         // the resolved label over for each pane that still belongs to the
@@ -183,7 +183,7 @@ impl AppState {
         let Some((mut sessions, mut process_snapshot)) =
             tmux::query_sessions_with_process_snapshot()
         else {
-            self.focus_state.sidebar_focused = focused;
+            self.focus_state.set_sidebar_focused(focused);
             self.rebuild_row_targets();
             return context.visible;
         };

@@ -104,7 +104,12 @@ pub fn run(
             }
             needs_redraw = true;
             if is_window_active {
-                if window_inactive_count >= 2 {
+                // Shared filters are already current. Loading the global cursor
+                // here could undo the first arrow pressed in the new window.
+                if window_inactive_count >= 2
+                    && !state.global.sync_enabled
+                    && !state.focus_state.keyboard_navigation
+                {
                     state.global.load_from_tmux();
                     state.rebuild_row_targets();
                 }

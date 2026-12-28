@@ -413,7 +413,14 @@ pub(super) fn render_repo_popup(frame: &mut Frame, state: &mut AppState, area: R
 /// Put the notices and repository picker in the title above the fixed filters.
 fn render_agents_frame(frame: &mut Frame, state: &mut AppState, area: Rect) -> Rect {
     let theme = &state.theme;
-    let border = Style::default().fg(theme.border_inactive);
+    // The border shows where keys go; only an explicit navigation key marks a row.
+    let agents_focused =
+        state.focus_state.sidebar_focused && state.focus_state.focus != Focus::ActivityLog;
+    let border = Style::default().fg(if agents_focused {
+        theme.accent
+    } else {
+        theme.border_inactive
+    });
     let mut title = vec![Span::styled(" Agents ", Style::default().fg(theme.accent))];
     let has_info = crate::ui::notices::has_info(state);
     if has_info {
@@ -479,7 +486,7 @@ fn render_secondary_header_into(frame: &mut Frame, state: &mut AppState, area: R
 /// Never treat an unrelated row as active when filters hide the current agent.
 fn follow_row(state: &AppState) -> Option<usize> {
     let targets = &state.layout.pane_row_targets;
-    if state.focus_state.sidebar_focused && state.focus_state.focus == Focus::Panes {
+    if state.focus_state.pane_cursor_visible() {
         let index = state.global.selected_pane_row;
         return (index < targets.len()).then_some(index);
     }
@@ -521,7 +528,7 @@ fn compute_scroll_offset(state: &mut AppState, total_lines: usize, list_area: Re
     state.scrolls.revealed_pane = Some(id.clone());
     // Preserve the full keyboard preview when it fits. For the work pane,
     // optional prompt text below the metadata must not force scrolling.
-    let depth = if state.focus_state.sidebar_focused && state.focus_state.focus == Focus::Panes {
+    let depth = if state.focus_state.pane_cursor_visible() {
         height
     } else {
         height.min(2)

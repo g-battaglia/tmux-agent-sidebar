@@ -15,7 +15,7 @@ description: Every shortcut in the sidebar, the worktree spawn modal, and the cl
 | `l` / `Right`  | Next status filter                                            |
 | `r`            | Open repo filter popup                                        |
 | `Enter`        | Jump to the selected pane                                     |
-| `Tab`          | Cycle status filter                                           |
+| `Tab`          | Cycle status filter in Agents; switch tabs in Activity/Git     |
 | `Shift+Tab`    | Switch bottom panel tab (Activity ⇄ Git)                      |
 | `Esc`          | Return focus or close the popup                               |
 

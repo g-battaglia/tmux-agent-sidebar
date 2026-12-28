@@ -79,8 +79,9 @@ Per-pane file-based state:
 |-------|-----------------|-------------|
 | `repo_groups` | Every 1s | Panes grouped by git repo root (built directly from `tmux::query_sessions()` output, not stored separately as a session list) |
 | `focus_state.focused_pane_id` | Every 1s, plus immediately on user-initiated pane jumps | Currently focused agent pane |
-| `focus_state.sidebar_focused` | Every 1s | Whether sidebar pane itself has focus |
-| `focus_state.focus` | On user input | UI focus: `Filter` / `Panes` / `ActivityLog`; input also triggers an immediate redraw so focus changes appear without waiting for the next poll tick |
+| `focus_state.sidebar_focused` | Terminal focus events and tmux refresh | Whether the sidebar itself has focus. The active section gets the accent border only while focused. |
+| `focus_state.keyboard_navigation` | On input and focus loss | Only a deliberate navigation key enables the row background. Clicks, scrolling, Escape and focus loss clear it; reloading `@sidebar_cursor` cannot enable it. |
+| `focus_state.focus` | On user input | `Panes` routes Tab to the agent filters. `ActivityLog` routes Tab to Activity/Git. Down past the last agent enters the bottom panel only when it exists; Up at the top returns to the list. |
 | `focus_state.prev_focused_pane_id` | Every 1s | Previous focused pane ID (for detecting focus changes) |
 | `now` | Every 1s | Current Unix epoch |
 | `scrolls.panes` | On user input / render | Agent list scroll position |

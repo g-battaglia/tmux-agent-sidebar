@@ -145,7 +145,8 @@ pub fn make_repo_group(name: &str, panes: Vec<PaneInfo>) -> tmux_agent_sidebar::
 pub fn make_state(_sessions: Vec<SessionInfo>) -> AppState {
     let mut state = AppState::new("%99".into());
     state.now = FIXED_NOW;
-    state.focus_state.sidebar_focused = true;
+    // Existing styled fixtures model an explicit keyboard selection, not a passive focus event.
+    state.focus_state.begin_keyboard_navigation();
     state.focus_state.focused_pane_id = Some("%1".into());
     state.notices.missing_hook_groups = vec![tmux_agent_sidebar::state::NoticesMissingHookGroup {
         agent: "claude".into(),

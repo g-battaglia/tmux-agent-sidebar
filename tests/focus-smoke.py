@@ -27,8 +27,8 @@ def wait_for(check):
     raise AssertionError(f"Timed out: {check}")
 
 
-def exercise(home):
-    """Leave the keyboard cursor in background sidebars, then jump over a decoy window."""
+def exercise(home, bottom_height):
+    """Exercise both panel focus and navigation without a bottom panel."""
     (home / "claude").symlink_to("/bin/sleep")
     (home / "curl").symlink_to("/usr/bin/false")
     env = dict(
@@ -59,6 +59,18 @@ def exercise(home):
     def cursor(work):
         # Only inspect the selection attribute, not text or a theme-dependent screenshot.
         return "48;5;239" in tm("capture-pane", "-ep", "-t", sidebar(work))
+
+    def selected(work, name):
+        """Check the highlighted title, not the active-work-pane pointer."""
+        pane = sidebar(work)
+        lines = tm("capture-pane", "-pt", pane).splitlines()
+        title = next(
+            (i + 1 for i, text in enumerate(lines) if text.strip(" │") == name), None
+        )
+        if title is None:
+            return False
+        colored = tm("capture-pane", "-ept", pane).splitlines()
+        return title < len(colored) and "48;5;239" in colored[title]
 
     def current():
         return tm("list-clients", "-F", "#{pane_id}")
@@ -114,12 +126,13 @@ def exercise(home):
                 "@pane_status",
                 "running",
             )
+        tm("set", "-s", "focus-events", "on")
         for key, value in [
             ("mouse", "on"),
             ("status", "off"),
             ("@agent_sidebar_bin", str(BINARY)),
             ("@sidebar_width", "36"),
-            ("@sidebar_bottom_height", "0"),
+            ("@sidebar_bottom_height", str(bottom_height)),
             ("@sidebar_sync", "on"),
             ("@sidebar_agents_frame", "on"),
             ("@sidebar_visible", "on"),
@@ -146,11 +159,74 @@ def exercise(home):
         # Simulate a sidebar left focused in both a detached session and its inactive window.
         for work in ("%1", "%2"):
             tm("select-pane", "-t", sidebar(work))
+        # Simulate a slow click: tmux selects the pane before the app receives
+        # the mouse event. Even a full poll in that interval must not paint gray.
+        drain_client()
         tm("select-pane", "-t", sidebar("%0"))
-        wait_for(lambda: cursor("%0"))
-        assert b"48;5;239" in drain_client(), (
-            "Expected the keyboard cursor on the attached terminal"
-        )
+        wait_for(lambda: current() == sidebar("%0"))
+        time.sleep(1.15)
+        passive_flash = b"48;5;239" in drain_client() or cursor("%0")
+        print("Highlight on passive focus:", passive_flash)
+        assert not passive_flash, "A focus change must not start keyboard selection"
+        if bottom_height:
+            pane = sidebar("%0")
+
+            def borders(agents, bottom):
+                # tmux omits redundant color escapes on the left when the two
+                # borders match. The right corners follow colored title text.
+                rows = tm("capture-pane", "-ept", pane).splitlines()
+                return all(
+                    rows[index].rsplit("38;5;", 1)[-1].startswith(f"{color}m")
+                    for index, color in [(0, agents), (-bottom_height, bottom)]
+                )
+
+            wait_for(lambda: borders(153, 240))
+            os.write(master, b"\033[B\033[B")
+            wait_for(lambda: selected("%0", "gamma"))
+            os.write(master, b"\033[B")
+            wait_for(lambda: borders(240, 153) and not cursor("%0"))
+            initial_filter = tm("show", "-gqv", "@sidebar_filter")
+            for expected in ["git", "activity"]:
+                os.write(master, b"\t")
+                wait_for(lambda: tm("show", "-gqv", "@sidebar_bottom_tab") == expected)
+                assert tm("show", "-gqv", "@sidebar_filter") == initial_filter
+                assert borders(240, 153)
+            os.write(master, b"\033[A")
+            wait_for(lambda: borders(153, 240) and selected("%0", "gamma"))
+            os.write(master, b"\t")
+            wait_for(lambda: tm("show", "-gqv", "@sidebar_filter") == "running")
+            assert tm("show", "-gqv", "@sidebar_bottom_tab") == "activity"
+            # A click in the bottom panel's content, not just the tab title,
+            # must also route the very next Tab to the tab switcher.
+            y = int(tm("display", "-pt", pane, "#{pane_height}")) - bottom_height + 2
+            os.write(master, f"\033[<0;5;{y}M\033[<0;5;{y}m\t".encode())
+            wait_for(
+                lambda: (
+                    borders(240, 153)
+                    and tm("show", "-gqv", "@sidebar_bottom_tab") == "git"
+                )
+            )
+            assert tm("show", "-gqv", "@sidebar_filter") == "running"
+            tm("select-pane", "-t", "%0")
+            wait_for(lambda: borders(240, 240))
+            print(
+                "OK: focus borders, arrows between panels, contextual Tab after keys and clicks"
+            )
+            return
+
+        for key, expected in [
+            ("B", "beta"),
+            ("B", "gamma"),
+            ("B", "alpha"),
+            ("A", "gamma"),
+        ]:
+            os.write(master, f"\033[{key}".encode())
+            wait_for(lambda: selected("%0", expected))
+        assert b"48;5;239" in drain_client(), "Keyboard cursor was never painted"
+        tm("send-keys", "-t", sidebar("%0"), "Escape")
+        wait_for(lambda: not cursor("%0"))
+        os.write(master, b"\033[B")
+        wait_for(lambda: selected("%0", "beta"))
         tm("select-pane", "-t", "%0")
         wait_for(lambda: not cursor("%0"))
         time.sleep(1.2)  # Allow a complete periodic refresh in every hidden window.
@@ -195,12 +271,26 @@ def exercise(home):
             )
 
         wait_for(lambda: all_at("alpha"))
+        tm("select-pane", "-t", panes[0])
+        os.write(master, b"\033[A")  # Wrap to the last agent, revealing only its title.
+        wait_for(lambda: selected("%0", "gamma"))
+        wait_for(lambda: tm("show", "-gqv", "@sidebar_scroll") == "4")
+        os.write(master, b"\033[<64;5;4M")
+        wait_for(lambda: not cursor("%0"))
+        os.write(master, b"\033[<64;5;4M")
+        wait_for(lambda: all_at("alpha"))
         drain_client()
         os.write(master, b"\033[<65;5;4M")  # Wheel down three lines.
         wait_for(lambda: all_at("beta"))
         assert tm("show", "-gv", "@sidebar_scroll") == "3"
+        # The work pane (alpha) is now offscreen. Start at the visible beta
+        # rather than moving the viewport back to alpha or a cached index.
+        os.write(master, b"\033[B")
+        wait_for(lambda: selected("%0", "beta"))
+        assert all_at("beta")
         click("beta")
         wait_for(lambda: current() == "%1")
+        wait_for(lambda: not cursor("%0"))
         # The destination can have a keyboard cursor outside the viewport.
         # Merely focusing its sidebar must not bring that cursor back into view.
         tm("select-pane", "-t", panes[1])
@@ -248,5 +338,6 @@ def exercise(home):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
-        exercise(Path(directory))
+    for height in (8, 0):
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+            exercise(Path(directory), height)

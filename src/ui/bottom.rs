@@ -27,11 +27,12 @@ fn render_centered(frame: &mut Frame, area: Rect, text: &str, color: Color) {
 
 pub fn draw_bottom(frame: &mut Frame, state: &mut AppState, area: Rect) {
     let theme = &state.theme;
-    let border_color = if state.focus_state.focus == Focus::ActivityLog {
-        theme.accent
-    } else {
-        theme.border_inactive
-    };
+    let border_color =
+        if state.focus_state.sidebar_focused && state.focus_state.focus == Focus::ActivityLog {
+            theme.accent
+        } else {
+            theme.border_inactive
+        };
 
     let tab_title = build_tab_title(state);
 

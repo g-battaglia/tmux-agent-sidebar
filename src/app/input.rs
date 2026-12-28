@@ -20,15 +20,25 @@ pub(super) fn handle_event(
 ) -> bool {
     match ev {
         Event::Key(key) => handle_key_event(key, state, git_tab_active),
+        // tmux can switch away and back between two periodic focus polls.
+        Event::FocusLost | Event::FocusGained => {
+            state
+                .focus_state
+                .set_sidebar_focused(ev == Event::FocusGained);
+            true
+        }
         // Don't wait for an animation tick to repaint an idle, resized pane.
         Event::Resize(..) => true,
         Event::Mouse(mouse) => {
             let term_height = terminal.size().map(|s| s.height).unwrap_or(0);
             let bottom_h = state.bottom_panel_height;
+            let bottom_start = term_height.saturating_sub(bottom_h);
+            let bottom = mouse.row >= bottom_start;
             match mouse.kind {
                 MouseEventKind::Down(MouseButton::Left) => {
-                    let bottom_start = term_height.saturating_sub(bottom_h);
-                    if mouse.row < bottom_start {
+                    state.focus_state.set_sidebar_focused(true);
+                    state.focus_state.focus_pointer_panel(bottom);
+                    if !bottom {
                         state.handle_mouse_click(mouse.row, mouse.column);
                     } else if mouse.row == bottom_start {
                         state.handle_bottom_tab_click(mouse.column);
@@ -39,11 +49,14 @@ pub(super) fn handle_event(
                         git_tab_active.store(state.git_poll_enabled(), Ordering::Relaxed);
                     }
                 }
-                MouseEventKind::ScrollDown => {
-                    state.handle_mouse_scroll(mouse.row, term_height, bottom_h, 3);
-                }
-                MouseEventKind::ScrollUp => {
-                    state.handle_mouse_scroll(mouse.row, term_height, bottom_h, -3);
+                MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                    state.focus_state.focus_pointer_panel(bottom);
+                    let delta = if mouse.kind == MouseEventKind::ScrollDown {
+                        3
+                    } else {
+                        -3
+                    };
+                    state.handle_mouse_scroll(mouse.row, term_height, bottom_h, delta);
                 }
                 // Mouse motion and button release don't change the sidebar.
                 _ => return false,
@@ -109,103 +122,59 @@ pub(super) fn handle_key_event(
     }
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     match key.code {
-        KeyCode::Esc => {
-            if state.focus_state.focus == Focus::ActivityLog
-                || state.focus_state.focus == Focus::Filter
-            {
-                state.focus_state.focus = Focus::Panes;
-            }
+        KeyCode::Esc => state.focus_state.end_keyboard_navigation(),
+        KeyCode::Char('j') | KeyCode::Down => navigate_vertical(state, true),
+        KeyCode::Char('n') if ctrl => navigate_vertical(state, true),
+        KeyCode::Char('k') | KeyCode::Up => navigate_vertical(state, false),
+        KeyCode::Char('p') if ctrl => navigate_vertical(state, false),
+        KeyCode::Tab if state.focus_state.focus == Focus::ActivityLog => {
+            switch_bottom_tab(state, git_tab_active);
         }
-        KeyCode::Char('j') | KeyCode::Down => pane_nav_down(state),
-        KeyCode::Char('n') if ctrl => pane_nav_down(state),
-        KeyCode::Char('k') | KeyCode::Up => pane_nav_up(state),
-        KeyCode::Char('p') if ctrl => pane_nav_up(state),
-        KeyCode::Char('h') | KeyCode::Left => {
-            if state.focus_state.focus == Focus::Filter {
-                state.global.status_filter = state.global.status_filter.prev();
-                state.global.save_filter();
-                state.rebuild_row_targets();
-            }
-        }
-        KeyCode::Char('l') | KeyCode::Right => {
-            if state.focus_state.focus == Focus::Filter {
-                state.global.status_filter = state.global.status_filter.next();
-                state.global.save_filter();
-                state.rebuild_row_targets();
-            }
-        }
-        KeyCode::Char('r') => {
-            if state.focus_state.focus == Focus::Filter {
-                state.toggle_repo_popup();
-            }
-        }
-        KeyCode::Char('n') => {
-            if state.focus_state.focus == Focus::Panes {
-                state.open_spawn_input_from_selection();
-            }
-        }
-        KeyCode::Char('x') => {
-            if state.focus_state.focus == Focus::Panes {
-                state.open_remove_confirm();
-            }
-        }
-        KeyCode::Enter => {
-            if state.focus_state.focus == Focus::Panes {
-                state.activate_selected_pane();
-            }
-        }
-        KeyCode::Tab => {
-            state.global.status_filter = state.global.status_filter.next();
+        KeyCode::Char('h') | KeyCode::Left | KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab
+            if state.focus_state.focus != Focus::ActivityLog =>
+        {
+            state.focus_state.end_keyboard_navigation();
+            state.global.status_filter = if matches!(key.code, KeyCode::Char('h') | KeyCode::Left) {
+                state.global.status_filter.prev()
+            } else {
+                state.global.status_filter.next()
+            };
             state.global.save_filter();
             state.rebuild_row_targets();
         }
-        KeyCode::BackTab => {
-            state.next_bottom_tab();
-            git_tab_active.store(state.git_poll_enabled(), Ordering::Relaxed);
+        KeyCode::Char('r') if state.focus_state.focus != Focus::ActivityLog => {
+            state.toggle_repo_popup()
         }
+        KeyCode::Char('n') if state.prepare_pane_action() => {
+            state.open_spawn_input_from_selection()
+        }
+        KeyCode::Char('x') if state.prepare_pane_action() => state.open_remove_confirm(),
+        KeyCode::Enter if state.prepare_pane_action() => state.activate_selected_pane(),
+        KeyCode::BackTab => switch_bottom_tab(state, git_tab_active),
         _ => {}
     }
     true
 }
 
-fn pane_nav_down(state: &mut AppState) {
-    match state.focus_state.focus {
-        Focus::Filter => {
-            state.focus_state.focus = Focus::Panes;
-        }
-        Focus::Panes => {
-            if state.move_pane_selection(1) {
-                state.global.queue_cursor_save();
-            } else {
-                state.focus_state.focus = Focus::ActivityLog;
-            }
-        }
-        Focus::ActivityLog => state.scroll_bottom(1),
-    }
+/// Both tab shortcuts update the Git worker immediately, without waiting for a poll.
+fn switch_bottom_tab(state: &mut AppState, git_tab_active: &AtomicBool) {
+    state.next_bottom_tab();
+    git_tab_active.store(state.git_poll_enabled(), Ordering::Relaxed);
 }
 
-fn pane_nav_up(state: &mut AppState) {
-    match state.focus_state.focus {
-        Focus::Filter => {}
-        Focus::Panes => {
-            if state.move_pane_selection(-1) {
-                state.global.queue_cursor_save();
-            } else {
-                state.focus_state.focus = Focus::Filter;
-            }
-        }
-        Focus::ActivityLog => {
-            let at_top = match state.bottom_tab {
-                BottomTab::Activity => state.activity.scroll.offset == 0,
-                BottomTab::GitStatus => state.scrolls.git.offset == 0,
-            };
-            if at_top {
-                state.focus_state.focus = Focus::Panes;
-            } else {
-                state.scroll_bottom(-1);
-            }
+/// Scroll the focused bottom panel, returning to the list at its top edge.
+fn navigate_vertical(state: &mut AppState, down: bool) {
+    if state.focus_state.focus == Focus::ActivityLog {
+        let at_top = match state.bottom_tab {
+            BottomTab::Activity => state.activity.scroll.offset == 0,
+            BottomTab::GitStatus => state.scrolls.git.offset == 0,
+        };
+        if down || !at_top {
+            state.scroll_bottom(if down { 1 } else { -1 });
+            return;
         }
     }
+    state.navigate_arrow(down);
 }
 
 fn repo_popup_nav_down(state: &mut AppState) {
@@ -277,6 +246,46 @@ mod tests {
         state.toggle_repo_popup();
         state.set_repo_popup_selected(0);
         state
+    }
+
+    /// A focus notification is not keyboard input, and a saved row is not a selection.
+    #[test]
+    fn passive_focus_does_not_restore_a_stale_selection() {
+        let mut state = state_with_three_panes();
+        state.global.selected_pane_row = 2;
+        state.layout.line_to_row = vec![None, Some(0), Some(1), Some(2)];
+        state.scrolls.panes.visible_height = 4;
+        state.focus_state.focused_pane_id = Some("%1".into());
+        state.focus_state.set_sidebar_focused(true);
+        assert!(!state.focus_state.pane_cursor_visible());
+        state.navigate_arrow(true);
+        assert_eq!(state.global.selected_pane_row, 1);
+        assert!(state.focus_state.pane_cursor_visible());
+        state.focus_state.set_sidebar_focused(false);
+        state.focus_state.set_sidebar_focused(true);
+        assert!(!state.focus_state.pane_cursor_visible());
+        assert!(state.prepare_pane_action());
+        assert_eq!(state.global.selected_pane_row, 0);
+    }
+
+    /// Switching tabs below must not alter agent filters or steal panel focus.
+    #[test]
+    fn bottom_tab_preserves_filter_and_returns_to_last_agent() {
+        let mut state = state_with_three_panes();
+        state.bottom_panel_height = 8;
+        state.global.selected_pane_row = 2;
+        let flag = AtomicBool::new(false);
+        let filter = state.global.status_filter;
+        let tab = state.bottom_tab.clone();
+        handle_key_event(key(KeyCode::Down), &mut state, &flag);
+        assert_eq!(state.focus_state.focus, Focus::ActivityLog);
+        handle_key_event(key(KeyCode::Tab), &mut state, &flag);
+        assert_ne!(state.bottom_tab, tab);
+        assert_eq!(state.global.status_filter, filter);
+        assert_eq!(state.focus_state.focus, Focus::ActivityLog);
+        handle_key_event(key(KeyCode::Up), &mut state, &flag);
+        assert!(state.focus_state.pane_cursor_visible());
+        assert_eq!(state.global.selected_pane_row, 2);
     }
 
     #[test]
