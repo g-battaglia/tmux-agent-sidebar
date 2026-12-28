@@ -1,13 +1,23 @@
 use super::commands::{display_message, run_tmux};
 
-/// Pane geometry and shared filters sampled in one tmux round trip.
+/// Server-wide choices sampled together so a refresh never mixes two views.
+pub(crate) struct SharedView {
+    /// Status and repository filters, in that order.
+    pub(crate) filters: (String, String),
+    /// `git` selects Git; an unset or unknown value means Activity.
+    pub(crate) bottom_tab: String,
+    /// Top line of the agent list, before clamping to this window's height.
+    pub(crate) offset: usize,
+}
+
+/// Pane geometry and shared view sampled in one tmux round trip.
 pub(crate) struct SidebarContext {
     /// Active pane, active window, width and height in terminal cells.
     pub(crate) pane: (bool, bool, u16, u16),
     /// Whether any client is looking at this window, including via a linked session.
     pub(crate) visible: bool,
-    /// Server-wide status and repo labels, only present in synchronized mode.
-    pub(crate) filters: Option<(String, String)>,
+    /// Only synchronized installations override per-pane preferences.
+    pub(crate) shared: Option<SharedView>,
 }
 
 /// Keep the public geometry query compatible with existing callers.
@@ -25,7 +35,8 @@ pub(crate) fn sidebar_context(tmux_pane: &str) -> Option<SidebarContext> {
         concat!(
             "#{pane_active}|#{window_active}|#{pane_width}|#{pane_height}|",
             "#{window_active_clients}|#{session_attached}|",
-            "#{@sidebar_sync}|#{@sidebar_filter}|#{@sidebar_repo_filter}"
+            "#{@sidebar_sync}|#{@sidebar_bottom_tab}|#{@sidebar_scroll}|",
+            "#{@sidebar_filter}|#{@sidebar_repo_filter}"
         ),
     ])?;
     parse_context(out.trim_end_matches('\n'))
@@ -33,7 +44,7 @@ pub(crate) fn sidebar_context(tmux_pane: &str) -> Option<SidebarContext> {
 
 /// The repository name is the last field so spaces and pipes survive verbatim.
 fn parse_context(output: &str) -> Option<SidebarContext> {
-    let mut fields = output.splitn(9, '|');
+    let mut fields = output.splitn(11, '|');
     let pane = (
         fields.next()? == "1",
         fields.next()? == "1",
@@ -50,12 +61,18 @@ fn parse_context(output: &str) -> Option<SidebarContext> {
         clients.parse::<u32>().ok()? > 0
     };
     let sync = fields.next()? == "on";
+    let bottom_tab = fields.next()?;
+    let offset = fields.next()?.parse().unwrap_or_default();
     let status = fields.next()?;
     let repo = fields.next()?;
     Some(SidebarContext {
         pane,
         visible,
-        filters: sync.then(|| (status.to_owned(), repo.to_owned())),
+        shared: sync.then(|| SharedView {
+            filters: (status.to_owned(), repo.to_owned()),
+            bottom_tab: bottom_tab.to_owned(),
+            offset,
+        }),
     })
 }
 
@@ -145,17 +162,17 @@ mod tests {
     /// A hidden window still receives both filters, without truncating repository names.
     #[test]
     fn parses_shared_filters_in_background_windows() {
-        let context = parse_context("0|0|37|52|0|1|on|running|alpha | beta").unwrap();
+        let context = parse_context("0|0|37|52|0|1|on|git|3|running|alpha | beta").unwrap();
         assert!(!context.visible);
         assert_eq!(context.pane, (false, false, 37, 52));
-        assert_eq!(
-            context.filters,
-            Some(("running".into(), "alpha | beta".into()))
-        );
+        let view = context.shared.unwrap();
+        assert_eq!(view.filters, ("running".into(), "alpha | beta".into()));
+        assert_eq!(view.bottom_tab, "git");
+        assert_eq!(view.offset, 3);
         assert!(
-            parse_context("1|1|37|52|1|1|off|idle|other")
+            parse_context("1|1|37|52|1|1|off|git|2|idle|other")
                 .unwrap()
-                .filters
+                .shared
                 .is_none()
         );
         assert!(parse_context("").is_none());
@@ -171,7 +188,7 @@ mod tests {
             (1, "", 0, false),  // Older tmux, detached.
             (1, "", 2, true),   // Older tmux, two clients.
         ] {
-            let output = format!("1|{active}|37|52|{clients}|{attached}|on|all|all");
+            let output = format!("1|{active}|37|52|{clients}|{attached}|on|||all|all");
             assert_eq!(parse_context(&output).unwrap().visible, visible, "{output}");
         }
     }

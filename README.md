@@ -14,7 +14,7 @@
 
 This fork of [hiroppy/tmux-agent-sidebar](https://github.com/hiroppy/tmux-agent-sidebar) adds read-only Pi discovery, synchronized rendering, and optional server-wide sidebar visibility. It includes the liveness and session-label fixes from [#141](https://github.com/hiroppy/tmux-agent-sidebar/pull/141) and [#159](https://github.com/hiroppy/tmux-agent-sidebar/pull/159). The original project documentation follows below.
 
-The `▸` pointer marks the active agent in this window. The dot shows its status, and the gray background is the keyboard cursor. A Git branch (such as `main`) is metadata, not another selection. Prompts and replies are one-line previews; `↳` marks a reply and `…` means the preview is truncated. Navigating reveals the target once; refreshes leave manual scrolling alone.
+The `▸` pointer marks the active agent in this window. The dot shows its status, and the gray background is the keyboard cursor. A Git branch (such as `main`) is metadata, not another selection. Prompts and replies are one-line previews; `↳` marks a reply and `…` means the preview is truncated. Pi's status dot replaces the variable-height idle hint.
 
 For this fork, use the following TPM entry **instead** of the upstream entry. Choose **Build from source** in the installer (Rust required); upstream binaries do not contain these changes.
 
@@ -26,7 +26,7 @@ set -g @sidebar_key_all C-e
 set -g @plugin 'g-battaglia/tmux-agent-sidebar'
 ```
 
-Both prefix + `e` and prefix + `Ctrl-e` now toggle every window on the same tmux server. New windows and sessions inherit visibility. `set -go` seeds a fresh server without overriding the current choice on reload. Status and repository filters propagate on the next refresh (normally within a second), including to detached sessions. Clear a repository filter manually if its last agent exits. Run `tmux-agent-sidebar sync` to reconcile visibility without toggling it. `@sidebar_sync` defaults to `off`; when enabled it supersedes `@sidebar_auto_create`.
+Both prefix + `e` and prefix + `Ctrl-e` now toggle every window on the same tmux server. New windows and sessions inherit visibility. `set -go` seeds a fresh server without overriding the current choice on reload. Status and repository filters, the **Activity / Git** tab and the agent list's scroll position propagate on the next refresh (normally within a second), including to detached sessions. Click a tab or press `Shift+Tab` to change it everywhere. The content and scroll position inside Activity and Git stay local. Clicking an agent or changing focus does not recenter the shared list; the wheel moves it, and keyboard navigation scrolls only enough to reveal an offscreen title. Clear a repository filter manually if its last agent exits. Run `tmux-agent-sidebar sync` to reconcile visibility without toggling it. `@sidebar_sync` defaults to `off`; when enabled it supersedes `@sidebar_auto_create`.
 
 For a steady running indicator, set `@sidebar_pulse off` and reopen the sidebar. Pi detection uses the foreground command, process tree and terminal title; no Pi hooks are installed. To test a local release build on a private tmux socket, run `bash tests/sync-smoke.sh`.
 

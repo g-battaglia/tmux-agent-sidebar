@@ -16,7 +16,12 @@ reloaded on SIGUSR1.
 | `selected_pane_row` | `@sidebar_cursor` | User input (j/k key); tmux write flushed after a short debounce | Cursor position in agent list |
 | `repo_filter` | `@sidebar_repo_filter` | User input (repo popup) | Repository filter (All or specific repo) |
 
-Each field has a corresponding `last_saved_*` to prevent sync conflicts — only overwrites tmux if the local write succeeded.
+Each field above has a corresponding `last_saved_*` to prevent sync conflicts. With `@sidebar_sync on`, the existing focus poll also reads two server-wide preferences. Only explicit input publishes changes; new and detached instances consume them without writing back.
+
+| Field | Tmux Variable | Update Trigger | Description |
+|-------|--------------|----------------|-------------|
+| `bottom_tab` | `@sidebar_bottom_tab` | Tab click or Shift+Tab | `activity` (default) or `git`, independent of pane focus |
+| `scrolls.panes.offset` | `@sidebar_scroll` | Wheel or keyboard navigation past a visible edge | First list line, excluding the fixed header; clamped locally to fit |
 
 ### Per-pane State (keyed by pane ID)
 
@@ -325,7 +330,7 @@ struct NoticesState {
 
 1. `selected_pane_row` is always < `layout.pane_row_targets.len()` — clamped in `rebuild_row_targets()`
 2. `activity.entries` contains only the focused pane's entries — cleared on focus change
-3. Tab preferences persist per pane in `PaneRuntimeState.tab_pref` and are restored on focus change. They vanish together with the rest of `PaneRuntimeState` when the pane is pruned, so a relaunched agent starts on the default tab
+3. With sync off, tab preferences persist per pane in `PaneRuntimeState.tab_pref` and are restored on focus change. They vanish together with the rest of `PaneRuntimeState` when the pane is pruned, so a relaunched agent starts on the default tab
 4. Git fetching respects the `git_tab_active` flag — stops when tab is hidden
 5. Task progress has a 3-second debounce — prevents flicker when agent briefly pauses
 6. Global state syncs via tmux variables — enables coordination across sidebar instances

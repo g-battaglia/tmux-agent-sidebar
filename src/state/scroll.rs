@@ -6,6 +6,15 @@ pub struct ScrollState {
 }
 
 impl ScrollState {
+    /// Move only enough to show the requested title, never its variable-height details.
+    pub(crate) fn reveal_line(&mut self, line: usize) {
+        if self.visible_height == 0 || line >= self.total_lines {
+            return;
+        }
+        let earliest = (line + 1).saturating_sub(self.visible_height);
+        self.offset = self.offset.clamp(earliest, line);
+    }
+
     pub fn scroll(&mut self, delta: isize) {
         let max = self.total_lines.saturating_sub(self.visible_height);
         let next = self.offset as isize + delta;
@@ -24,6 +33,25 @@ pub struct ScrollStates {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Keyboard navigation must leave already visible titles in place, even on the edges.
+    #[test]
+    fn reveals_only_offscreen_titles_with_minimal_motion() {
+        let mut view = ScrollState {
+            offset: 4,
+            total_lines: 12,
+            visible_height: 4,
+        };
+        view.reveal_line(4);
+        view.reveal_line(7);
+        assert_eq!(view.offset, 4);
+        view.reveal_line(8);
+        assert_eq!(view.offset, 5);
+        view.reveal_line(3);
+        assert_eq!(view.offset, 3);
+        view.reveal_line(12);
+        assert_eq!(view.offset, 3);
+    }
 
     #[test]
     fn scroll_state_default_is_all_zero() {

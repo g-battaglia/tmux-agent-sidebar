@@ -1,4 +1,23 @@
 use super::{AppState, BottomTab};
+use crate::tmux;
+
+impl BottomTab {
+    /// Default to Activity when a fresh server has no shared tab yet.
+    pub(crate) fn from_option(value: &str) -> Self {
+        match value {
+            "git" => Self::GitStatus,
+            _ => Self::Activity,
+        }
+    }
+
+    /// Stable labels for the tmux server option, independent of UI text.
+    fn option_value(&self) -> &'static str {
+        match self {
+            Self::Activity => "activity",
+            Self::GitStatus => "git",
+        }
+    }
+}
 
 impl AppState {
     /// Auto-switch bottom tab based on the focused pane.
@@ -7,6 +26,11 @@ impl AppState {
     /// - New agent pane (first seen) → Activity tab (once only)
     /// - Non-agent pane with no saved pref → Git tab
     pub(crate) fn auto_switch_tab(&mut self) {
+        // A focus change, agent launch or shell must never replace the user's
+        // shared selection. Per-pane preferences apply only in independent mode.
+        if self.global.sync_enabled {
+            return;
+        }
         let focus_changed =
             self.focus_state.focused_pane_id != self.focus_state.prev_focused_pane_id;
         if focus_changed {
@@ -125,7 +149,30 @@ impl AppState {
             .any(|g| g.panes.iter().any(|(p, _)| p.pane_id == *fid))
     }
 
+    /// Sharing a tab should not start a Git poller in every detached window.
+    pub(crate) fn git_poll_enabled(&self) -> bool {
+        self.focus_state.window_visible
+            && self.bottom_panel_height > 0
+            && self.bottom_tab == BottomTab::GitStatus
+    }
+
+    /// Toggle the shared value on the server, even if this view is one refresh behind.
     pub fn next_bottom_tab(&mut self) {
+        if self.global.sync_enabled {
+            if let Some(value) = tmux::run_tmux(&[
+                "set",
+                "-gF",
+                tmux::SIDEBAR_BOTTOM_TAB,
+                "#{?#{==:#{@sidebar_bottom_tab},git},activity,git}",
+                ";",
+                "show",
+                "-gv",
+                tmux::SIDEBAR_BOTTOM_TAB,
+            ]) {
+                self.bottom_tab = BottomTab::from_option(value.trim());
+            }
+            return;
+        }
         self.bottom_tab = match self.bottom_tab {
             BottomTab::Activity => BottomTab::GitStatus,
             BottomTab::GitStatus => BottomTab::Activity,
@@ -137,13 +184,22 @@ impl AppState {
     /// The block border starts at col 0, so the title text starts at col 1.
     /// " Activity " spans cols 1..11, "│" at col 11, " Git " spans cols 12..17.
     pub fn handle_bottom_tab_click(&mut self, col: u16) {
-        // Offset by 1 for the left border character
-        let x = col.saturating_sub(1) as usize;
-        // " Activity " = 10 chars (0..10), "│" = 1 char (10), " Git " = 5 chars (11..16)
-        if x < 10 {
-            self.bottom_tab = BottomTab::Activity;
-        } else if (11..16).contains(&x) {
-            self.bottom_tab = BottomTab::GitStatus;
+        let selected = match col {
+            1..=10 => BottomTab::Activity,
+            12..=16 => BottomTab::GitStatus,
+            _ => return,
+        };
+        // Write only on explicit input, never when consuming another window's choice.
+        if !self.global.sync_enabled
+            || tmux::run_tmux(&[
+                "set",
+                "-g",
+                tmux::SIDEBAR_BOTTOM_TAB,
+                selected.option_value(),
+            ])
+            .is_some()
+        {
+            self.bottom_tab = selected;
         }
     }
 
@@ -166,6 +222,38 @@ mod tests {
     use super::*;
     use crate::group::{PaneGitInfo, RepoGroup};
     use crate::tmux::{AgentType, PaneInfo, PaneStatus, PermissionMode, WorktreeMetadata};
+
+    /// Only an explicit shared choice may switch tabs, even for new or non-agent panes.
+    #[test]
+    fn shared_tab_overrides_focus_and_local_defaults() {
+        let mut state = state_with_groups(vec![], Some("%1"));
+        let shared = |tab: &str| {
+            Some(tmux::SharedView {
+                filters: ("all".into(), "all".into()),
+                bottom_tab: tab.into(),
+                offset: 3,
+            })
+        };
+        state.apply_shared_view(shared(""));
+        state.auto_switch_tab();
+        assert_eq!(state.bottom_tab, BottomTab::Activity);
+        assert_eq!(state.scrolls.panes.offset, 3);
+        state.apply_shared_view(shared("git"));
+        state.repo_groups = vec![agent_group("%1")];
+        state.auto_switch_tab();
+        assert_eq!(state.bottom_tab, BottomTab::GitStatus);
+        assert!(!state.git_poll_enabled());
+        state.focus_state.window_visible = true;
+        assert!(state.git_poll_enabled());
+        state.focus_state.focused_pane_id = Some("%2".into());
+        state.apply_shared_view(shared("activity"));
+        state.auto_switch_tab();
+        assert_eq!(state.bottom_tab, BottomTab::Activity);
+        assert!(!state.git_poll_enabled());
+        state.apply_shared_view(None);
+        state.auto_switch_tab();
+        assert_eq!(state.bottom_tab, BottomTab::GitStatus);
+    }
 
     fn test_pane(id: &str) -> PaneInfo {
         PaneInfo {

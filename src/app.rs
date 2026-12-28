@@ -11,7 +11,7 @@ use crossterm::event::{self};
 use ratatui::{Terminal, backend::CrosstermBackend};
 
 use crate::SPINNER_PULSE;
-use crate::state::BottomTab;
+use crate::tmux;
 
 mod input;
 mod render;
@@ -63,6 +63,7 @@ pub fn run(
                 .min(Duration::from_millis(16))
         };
         if event::poll(timeout)? {
+            let previous_offset = state.scrolls.panes.offset;
             loop {
                 let ev = event::read()?;
                 if input::handle_event(ev, &mut state, &git_tab_active, terminal) {
@@ -71,6 +72,12 @@ pub fn run(
                 if !event::poll(Duration::ZERO)? {
                     break;
                 }
+            }
+            // Coalesce wheel events. Never publish a local resize clamp or the
+            // position of a background window in response to a refresh.
+            let offset = state.scrolls.panes.offset;
+            if state.global.sync_enabled && offset != previous_offset {
+                let _ = tmux::run_tmux(&["set", "-g", tmux::SIDEBAR_SCROLL, &offset.to_string()]);
             }
         }
 
@@ -105,7 +112,7 @@ pub fn run(
             } else {
                 window_inactive_count = window_inactive_count.saturating_add(1);
             }
-            git_tab_active.store(state.bottom_tab == BottomTab::GitStatus, Ordering::Relaxed);
+            git_tab_active.store(state.git_poll_enabled(), Ordering::Relaxed);
             last_refresh = std::time::Instant::now();
         }
 

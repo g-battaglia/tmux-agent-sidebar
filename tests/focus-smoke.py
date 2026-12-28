@@ -177,6 +177,39 @@ def exercise(home):
             "Expected direct jumps without an intermediate window"
         )
         print("OK: keyboard focus and 12 same-session / cross-session clicks")
+
+        # Force a four-line viewport over an eight-line list. Active panes differ,
+        # but neither a resize nor a focus change may scroll a synced window.
+        panes = [sidebar(work) for work in ("%0", "%1", "%2")]
+        for pane in panes:
+            tm("resize-window", "-t", pane, "-y", "6")
+
+        def all_at(name):
+            return all(
+                tm("capture-pane", "-pt", pane).splitlines()[2] == name
+                for pane in panes
+            )
+
+        wait_for(lambda: all_at("alpha"))
+        drain_client()
+        os.write(master, b"\033[<65;5;4M")  # Wheel down three lines.
+        wait_for(lambda: all_at("beta"))
+        assert tm("show", "-gv", "@sidebar_scroll") == "3"
+        click("beta")
+        wait_for(lambda: current() == "%1")
+        # The destination can have a keyboard cursor outside the viewport.
+        # Merely focusing its sidebar must not bring that cursor back into view.
+        tm("select-pane", "-t", panes[1])
+        wait_for(lambda: current() == panes[1])
+        time.sleep(1.2)
+        assert all_at("beta"), "Focusing the sidebar scrolled to a stale cursor"
+        tm("select-pane", "-t", "%1")
+        wait_for(lambda: current() == "%1")
+        time.sleep(1.2)
+        assert all_at("beta"), "Focus or refresh moved the shared viewport"
+        os.write(master, b"\033[<64;5;4M")
+        wait_for(lambda: all_at("alpha"))
+        print("OK: shared wheel offset survives clicks, focus changes and refreshes")
     finally:
         subprocess.run(
             cmd + ["kill-server"], cwd=home, env=env, stderr=subprocess.DEVNULL

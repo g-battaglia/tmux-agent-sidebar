@@ -156,6 +156,17 @@ impl AppState {
         self.auto_switch_tab();
     }
 
+    /// Apply the server's view without publishing local focus or scroll corrections.
+    pub(crate) fn apply_shared_view(&mut self, view: Option<tmux::SharedView>) {
+        let Some(view) = view else {
+            self.global.sync_filters(None);
+            return;
+        };
+        self.global.sync_filters(Some(view.filters));
+        self.bottom_tab = super::BottomTab::from_option(&view.bottom_tab);
+        self.scrolls.panes.offset = view.offset;
+    }
+
     /// Fast refresh: tmux state + activity log (called every 1s).
     /// Returns whether a client is currently viewing the sidebar's window.
     pub fn refresh(&mut self) -> bool {
@@ -166,14 +177,16 @@ impl AppState {
         // A background window can keep its sidebar as the active pane forever.
         // Clear its cached cursor even if the process snapshot below fails.
         let focused = context.visible && context.pane.0;
+        self.focus_state.window_visible = context.visible;
+        self.apply_shared_view(context.shared);
         // A failed tmux/ps read isn't evidence that every agent has exited.
         let Some((mut sessions, mut process_snapshot)) =
             tmux::query_sessions_with_process_snapshot()
         else {
             self.focus_state.sidebar_focused = focused;
+            self.rebuild_row_targets();
             return context.visible;
         };
-        self.global.sync_filters(context.filters);
         self.sweep_dead_bg_shells_if_due(&mut sessions, &mut process_snapshot);
         if let Some(confirmed_dead_panes) =
             self.refresh_port_data(&sessions, process_snapshot.as_ref())

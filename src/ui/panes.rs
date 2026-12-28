@@ -439,7 +439,13 @@ fn follow_row(state: &AppState) -> Option<usize> {
 /// Leave ordinary redraws alone unless a shorter list requires clamping.
 fn compute_scroll_offset(state: &mut AppState, total_lines: usize, list_area: Rect) -> usize {
     let height = usize::from(list_area.height);
-    let row = follow_row(state);
+    // Synchronized sidebars show the same viewport. Focus is local to each
+    // window, so following it here would silently scroll to a different row.
+    let row = if state.global.sync_enabled {
+        None
+    } else {
+        follow_row(state)
+    };
     let scroll = &mut state.scrolls.panes;
     let resized = scroll.visible_height != height;
     scroll.total_lines = total_lines;

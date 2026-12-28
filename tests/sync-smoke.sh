@@ -33,7 +33,7 @@ t set -g @agent_sidebar_bin "$binary"
 t set -g @sidebar_sync on
 t set -g @sidebar_visible on
 t set -g @sidebar_pulse off
-t set -g @sidebar_bottom_height 0
+t set -g @sidebar_bottom_height 8
 t set -g @sidebar_key_all C-e
 t source-file "$root/agent-sidebar.conf"
 
@@ -64,11 +64,31 @@ filtered() {
         [[ "$text" == *alpha* && "$text" != *beta* ]] || return 1
     done
 }
+# The accent in the tab header is the selected tab, even in a detached session.
+all_tabs() {
+    local pane text
+    for pane in $(sidebars); do
+        text=$(t capture-pane -ept "$pane")
+        [[ "$text" == *"38;5;153m$1"* ]] || return 1
+    done
+}
 toggle() { t run-shell '"#{@agent_sidebar_bin}" toggle-all'; }
 wait_for counts 1
+wait_for all_tabs Activity
+# Click Git on row 33 (40 rows minus an eight-line bottom panel, 1-based).
+t send-keys -t "$(sidebars | head -1)" -l $'\033[<0;14;33M\033[<0;14;33m'
+wait_for all_tabs Git
+[[ $(t show -gv @sidebar_bottom_tab) == git ]]
 t new-session -d -s two -x 240 -y 40 'sleep 90'
 t new-window -dt two 'sleep 90'
 wait_for counts 1
+wait_for all_tabs Git
+# Shift-Tab in a shell window must also update the agent windows.
+t send-keys -t "$(sidebars | tail -1)" BTab
+wait_for all_tabs Activity
+[[ $(t show -gv @sidebar_bottom_tab) == activity ]]
+t send-keys -t "$(sidebars | head -1)" BTab
+wait_for all_tabs Git
 # Verify that a local kill is repaired without toggling other sidebars off.
 t kill-pane -t "$(sidebars | head -1)"
 wait_for counts 1
@@ -97,6 +117,7 @@ counts 0
 toggle
 wait_for counts 1
 wait_for filtered
+wait_for all_tabs Git
 [[ $(t show -gv @sidebar_repo_filter) == alpha ]]
 [[ $(t list-panes -a -F '#{pane_id}' -f '#{!=:#{@pane_role},sidebar}' | wc -l) -eq 5 ]]
-echo 'OK: visibility, new sessions/windows, focus, live filters, reopen and hook reload'
+echo 'OK: visibility, new sessions/windows, focus, filters, shared Activity/Git, reopen and reload'

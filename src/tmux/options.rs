@@ -85,8 +85,12 @@ pub const PANE_WORKTREE_NAME: &str = "@pane_worktree_name";
 pub const SIDEBAR_PID: &str = "@sidebar_pid";
 pub const SIDEBAR_WIDTH: &str = "@sidebar_width";
 pub const SIDEBAR_POSITION: &str = "@sidebar_position";
-/// Share visibility and live filters across the tmux server.
+/// Share visibility, filters, the bottom tab and list position across the tmux server.
 pub const SIDEBAR_SYNC: &str = "@sidebar_sync";
+/// Explicit user choice, independent of the current pane's agent or repository.
+pub const SIDEBAR_BOTTOM_TAB: &str = "@sidebar_bottom_tab";
+/// Number of list lines above the viewport, excluding the fixed headers.
+pub const SIDEBAR_SCROLL: &str = "@sidebar_scroll";
 pub const SIDEBAR_FILTER: &str = "@sidebar_filter";
 pub const SIDEBAR_CURSOR: &str = "@sidebar_cursor";
 pub const SIDEBAR_REPO_FILTER: &str = "@sidebar_repo_filter";

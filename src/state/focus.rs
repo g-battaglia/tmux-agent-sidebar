@@ -11,6 +11,8 @@ pub enum Focus {
 
 #[derive(Debug, Clone)]
 pub struct FocusState {
+    /// Whether a client is currently looking at this window, not merely its session.
+    pub(crate) window_visible: bool,
     pub sidebar_focused: bool,
     pub focus: Focus,
     pub focused_pane_id: Option<String>,
@@ -20,6 +22,7 @@ pub struct FocusState {
 impl FocusState {
     pub fn new() -> Self {
         Self {
+            window_visible: false,
             sidebar_focused: false,
             focus: Focus::Panes,
             focused_pane_id: None,
@@ -70,6 +73,17 @@ impl AppState {
         let next = self.global.selected_pane_row as isize + delta;
         if next >= 0 && next < len {
             self.global.selected_pane_row = next as usize;
+            // In shared mode only actual keyboard navigation may reveal a row.
+            // A mouse click, a focus change or a new prompt is not navigation.
+            if self.global.sync_enabled
+                && let Some(line) = self
+                    .layout
+                    .line_to_row
+                    .iter()
+                    .position(|row| *row == Some(next as usize))
+            {
+                self.scrolls.panes.reveal_line(line);
+            }
             true
         } else {
             false
