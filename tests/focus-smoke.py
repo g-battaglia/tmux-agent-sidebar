@@ -127,6 +127,9 @@ def exercise(home, bottom_height):
                 "running",
             )
         tm("set", "-s", "focus-events", "on")
+        tm("set", "-s", "escape-time", "0")
+        tm("set", "-s", "extended-keys", "on")
+        tm("bind", "-n", "M-h", "select-pane", "-L")
         for key, value in [
             ("mouse", "on"),
             ("status", "off"),
@@ -184,7 +187,22 @@ def exercise(home, bottom_height):
             wait_for(lambda: borders(153, 240))
             os.write(master, b"\033[B\033[B")
             wait_for(lambda: selected("%0", "gamma"))
+            # Neither boundary should send the next arrow or Enter to Git.
             os.write(master, b"\033[B")
+            wait_for(lambda: borders(153, 240) and selected("%0", "alpha"))
+            os.write(master, b"\033[A")
+            wait_for(lambda: borders(153, 240) and selected("%0", "gamma"))
+            os.write(master, b"\r")
+            wait_for(lambda: current() == "%2")
+            os.write(master, b"\033h")
+            wait_for(lambda: current() == sidebar("%2"))
+            os.write(master, b"\033[B")
+            wait_for(lambda: selected("%2", "alpha"))
+            os.write(master, b"\r")
+            wait_for(lambda: current() == "%0")
+            os.write(master, b"\033h")
+            wait_for(lambda: current() == pane)
+            os.write(master, b"\033[A ")
             wait_for(lambda: borders(240, 153) and selected("%0", "alpha"))
             initial_filter = tm("show", "-gqv", "@sidebar_filter")
             for shortcut, expected in [(b"\t", "git"), (b"\033[Z", "activity")]:

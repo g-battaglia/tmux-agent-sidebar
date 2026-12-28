@@ -81,7 +81,7 @@ Per-pane file-based state:
 | `focus_state.focused_pane_id` | Every 1s, plus immediately on user-initiated pane jumps | Currently focused agent pane |
 | `focus_state.sidebar_focused` | Terminal focus events and tmux refresh | Whether the sidebar itself has focus. The active section gets the accent border only while focused. |
 | `focus_state.keyboard_navigation` | On input and focus loss | An explicit keyboard preview overrides the framed panel’s resting highlight. The preview follows the target pane ID across refreshes. Clicks, scrolling, Escape and focus loss restore the local active highlight; loading `@sidebar_cursor` cannot move it. |
-| `focus_state.focus` | On user input | `Panes` routes Tab / Shift+Tab to the next / previous filter. `ActivityLog` routes both keys to Activity/Git. Down past the last agent enters the bottom panel only when it exists; Up at the top returns to the list. |
+| `focus_state.focus` | On user input | `Panes` routes Tab / Shift+Tab to the next / previous filter. `ActivityLog` routes both keys to Activity/Git. Arrows wrap in Agents. Space switches panel focus; Up at the top of Activity/Git returns to the list. |
 | `focus_state.prev_focused_pane_id` | Every 1s | Previous focused pane ID (for detecting focus changes) |
 | `now` | Every 1s | Current Unix epoch |
 | `scrolls.panes` | On user input / render | Agent list scroll position |

@@ -123,6 +123,7 @@ pub(super) fn handle_key_event(
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     match key.code {
         KeyCode::Esc => state.focus_state.end_keyboard_navigation(),
+        KeyCode::Char(' ') => state.toggle_panel_focus(),
         KeyCode::Char('j') | KeyCode::Down => navigate_vertical(state, true),
         KeyCode::Char('n') if ctrl => navigate_vertical(state, true),
         KeyCode::Char('k') | KeyCode::Up => navigate_vertical(state, false),
@@ -290,6 +291,32 @@ mod tests {
         }
     }
 
+    /// The first and last threads remain reachable even with a scrollable Git panel.
+    #[test]
+    fn arrows_wrap_without_transferring_focus() {
+        let mut state = state_with_three_panes();
+        state.bottom_panel_height = 14;
+        state.bottom_tab = BottomTab::GitStatus;
+        state.scrolls.git.total_lines = 50;
+        state.scrolls.git.offset = 7;
+        state.layout.line_to_row = vec![None, Some(0), Some(0), Some(1), Some(2)];
+        state.scrolls.panes.visible_height = 5;
+        state.focus_state.focused_pane_id = Some("%3".into());
+        let flag = AtomicBool::new(false);
+        for (code, expected) in [(KeyCode::Down, 0), (KeyCode::Up, 2), (KeyCode::Up, 1)] {
+            handle_key_event(key(code), &mut state, &flag);
+            assert!(state.focus_state.pane_cursor_visible());
+            assert!(state.prepare_pane_action());
+            assert_eq!(state.global.selected_pane_row, expected);
+            assert_eq!(state.scrolls.git.offset, 7);
+        }
+        handle_key_event(key(KeyCode::Char(' ')), &mut state, &flag);
+        assert!(!state.prepare_pane_action());
+        handle_key_event(key(KeyCode::Char(' ')), &mut state, &flag);
+        assert!(state.prepare_pane_action());
+        assert_eq!(state.global.selected_pane_row, 1);
+    }
+
     /// Switching tabs below must not alter agent filters or steal panel focus.
     #[test]
     fn bottom_tab_preserves_filter_and_returns_to_last_agent() {
@@ -299,7 +326,7 @@ mod tests {
         let flag = AtomicBool::new(false);
         let filter = state.global.status_filter;
         let tab = state.bottom_tab.clone();
-        handle_key_event(key(KeyCode::Down), &mut state, &flag);
+        handle_key_event(key(KeyCode::Char(' ')), &mut state, &flag);
         assert_eq!(state.focus_state.focus, Focus::ActivityLog);
         handle_key_event(key(KeyCode::Tab), &mut state, &flag);
         assert_ne!(state.bottom_tab, tab);

@@ -9,8 +9,9 @@ description: Every shortcut in the sidebar, the worktree spawn modal, and the cl
 | -------------- | ------------------------------------------------------------- |
 | `prefix + e`   | Toggle sidebar                                                |
 | `prefix + E`   | Toggle sidebar in all windows                                 |
-| `j` / `Down`   | Move selection down                                           |
-| `k` / `Up`     | Move selection up                                             |
+| `j` / `Down`   | Next agent, wrapping to the first; scroll in Activity/Git     |
+| `k` / `Up`     | Previous agent, wrapping to the last; scroll in Activity/Git  |
+| `Space`        | Switch focus between Agents and Activity/Git                  |
 | `r`            | Open repo filter popup                                        |
 | `Enter`        | Jump to the selected pane                                     |
 | `Tab`          | Next filter in Agents; switch tabs in Activity/Git             |

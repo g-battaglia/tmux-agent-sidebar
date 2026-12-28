@@ -158,17 +158,21 @@ impl AppState {
         active
     }
 
-    /// Move from a visible title, never into an invisible filter or bottom panel.
-    /// With no bottom panel, wrap at both ends. Otherwise Down after the last
-    /// title enters Activity/Git and Up returns to that title without skipping it.
+    /// Switch panels explicitly, remembering the preview for the return trip.
+    pub(crate) fn toggle_panel_focus(&mut self) {
+        if self.focus_state.focus == Focus::ActivityLog {
+            self.navigate_arrow(false);
+        } else if self.bottom_panel_height > 0 {
+            self.focus_state.focus = Focus::ActivityLog;
+        }
+    }
+
+    /// Cycle through filtered agent titles without transferring focus at an edge.
+    /// Returning from Activity/Git restores the preview without advancing it.
     pub(crate) fn navigate_arrow(&mut self, down: bool) {
         let len = self.layout.pane_row_targets.len();
-        let bottom = self.bottom_panel_height > 0;
         if len == 0 {
             self.focus_state.end_keyboard_navigation();
-            if bottom && down {
-                self.focus_state.focus = Focus::ActivityLog;
-            }
             return;
         }
         let (row, advance) = if self.focus_state.keyboard_navigation {
@@ -183,13 +187,7 @@ impl AppState {
         if returning || !advance {
             self.select_keyboard_row(row);
         } else if !self.move_pane_selection(if down { 1 } else { -1 }) {
-            if bottom && down {
-                self.focus_state.focus = Focus::ActivityLog;
-            } else if bottom {
-                self.select_keyboard_row(0);
-            } else {
-                self.select_keyboard_row(if down { 0 } else { len - 1 });
-            }
+            self.select_keyboard_row(if down { 0 } else { len - 1 });
         }
         self.global.queue_cursor_save();
     }
