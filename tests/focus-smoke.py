@@ -187,16 +187,25 @@ def exercise(home, bottom_height):
             os.write(master, b"\033[B")
             wait_for(lambda: borders(240, 153) and selected("%0", "alpha"))
             initial_filter = tm("show", "-gqv", "@sidebar_filter")
-            for expected in ["git", "activity"]:
-                os.write(master, b"\t")
+            for shortcut, expected in [(b"\t", "git"), (b"\033[Z", "activity")]:
+                os.write(master, shortcut)
                 wait_for(lambda: tm("show", "-gqv", "@sidebar_bottom_tab") == expected)
                 assert tm("show", "-gqv", "@sidebar_filter") == initial_filter
                 assert borders(240, 153)
             os.write(master, b"\033[A")
             wait_for(lambda: borders(153, 240) and selected("%0", "gamma"))
-            os.write(master, b"\t")
-            wait_for(lambda: tm("show", "-gqv", "@sidebar_filter") == "running")
-            assert tm("show", "-gqv", "@sidebar_bottom_tab") == "activity"
+            # Send the terminal's actual Shift+Tab sequence. Exercise wraparound
+            # at both ends and verify neither shortcut leaks to Activity/Git.
+            for shortcut, expected in [
+                (b"\033[Z", "error"),
+                (b"\t", "all"),
+                (b"\t", "running"),
+                (b"\033[Z", "all"),
+                (b"\t", "running"),
+            ]:
+                os.write(master, shortcut)
+                wait_for(lambda: tm("show", "-gqv", "@sidebar_filter") == expected)
+                assert tm("show", "-gqv", "@sidebar_bottom_tab") == "activity"
             # A click in the bottom panel's content, not just the tab title,
             # must also route the very next Tab to the tab switcher.
             y = int(tm("display", "-pt", pane, "#{pane_height}")) - bottom_height + 2
@@ -211,7 +220,7 @@ def exercise(home, bottom_height):
             tm("select-pane", "-t", "%0")
             wait_for(lambda: borders(240, 240))
             print(
-                "OK: focus borders, arrows between panels, contextual Tab after keys and clicks"
+                "OK: panel borders, arrows, contextual Tab/Shift+Tab and filter wraparound"
             )
             return
 

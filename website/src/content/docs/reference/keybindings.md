@@ -11,12 +11,10 @@ description: Every shortcut in the sidebar, the worktree spawn modal, and the cl
 | `prefix + E`   | Toggle sidebar in all windows                                 |
 | `j` / `Down`   | Move selection down                                           |
 | `k` / `Up`     | Move selection up                                             |
-| `h` / `Left`   | Previous status filter                                        |
-| `l` / `Right`  | Next status filter                                            |
 | `r`            | Open repo filter popup                                        |
 | `Enter`        | Jump to the selected pane                                     |
-| `Tab`          | Cycle status filter in Agents; switch tabs in Activity/Git     |
-| `Shift+Tab`    | Switch bottom panel tab (Activity ⇄ Git)                      |
+| `Tab`          | Next filter in Agents; switch tabs in Activity/Git             |
+| `Shift+Tab`    | Previous filter in Agents; switch tabs in Activity/Git         |
 | `Esc`          | Return focus or close the popup                               |
 
 ## Repo filter popup

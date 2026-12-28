@@ -127,18 +127,19 @@ pub(super) fn handle_key_event(
         KeyCode::Char('n') if ctrl => navigate_vertical(state, true),
         KeyCode::Char('k') | KeyCode::Up => navigate_vertical(state, false),
         KeyCode::Char('p') if ctrl => navigate_vertical(state, false),
-        KeyCode::Tab if state.focus_state.focus == Focus::ActivityLog => {
+        // Both directions belong to the focused panel. With only two bottom
+        // tabs, going backwards and forwards amounts to the same toggle.
+        KeyCode::Tab | KeyCode::BackTab if state.focus_state.focus == Focus::ActivityLog => {
             switch_bottom_tab(state, git_tab_active);
         }
-        KeyCode::Char('h') | KeyCode::Left | KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab
-            if state.focus_state.focus != Focus::ActivityLog =>
-        {
+        KeyCode::Tab | KeyCode::BackTab => {
             state.focus_state.end_keyboard_navigation();
-            state.global.status_filter = if matches!(key.code, KeyCode::Char('h') | KeyCode::Left) {
-                state.global.status_filter.prev()
-            } else {
-                state.global.status_filter.next()
-            };
+            state.global.status_filter =
+                if key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT) {
+                    state.global.status_filter.prev()
+                } else {
+                    state.global.status_filter.next()
+                };
             state.global.save_filter();
             state.rebuild_row_targets();
         }
@@ -150,7 +151,7 @@ pub(super) fn handle_key_event(
         }
         KeyCode::Char('x') if state.prepare_pane_action() => state.open_remove_confirm(),
         KeyCode::Enter if state.prepare_pane_action() => state.activate_selected_pane(),
-        KeyCode::BackTab => switch_bottom_tab(state, git_tab_active),
+        KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'l') => return false,
         _ => {}
     }
     true
@@ -268,6 +269,27 @@ mod tests {
         assert_eq!(state.global.selected_pane_row, 0);
     }
 
+    /// Horizontal shortcuts must not change either panel or cancel the preview.
+    #[test]
+    fn horizontal_keys_leave_filters_and_selection_alone() {
+        let mut state = state_with_three_panes();
+        state.focus_state.begin_keyboard_navigation();
+        let flag = AtomicBool::new(false);
+        let filter = state.global.status_filter;
+        let tab = state.bottom_tab.clone();
+        for code in [
+            KeyCode::Left,
+            KeyCode::Right,
+            KeyCode::Char('h'),
+            KeyCode::Char('l'),
+        ] {
+            assert!(!handle_key_event(key(code), &mut state, &flag));
+            assert_eq!(state.global.status_filter, filter);
+            assert_eq!(state.bottom_tab, tab);
+            assert!(state.focus_state.pane_cursor_visible());
+        }
+    }
+
     /// Switching tabs below must not alter agent filters or steal panel focus.
     #[test]
     fn bottom_tab_preserves_filter_and_returns_to_last_agent() {
@@ -281,6 +303,8 @@ mod tests {
         assert_eq!(state.focus_state.focus, Focus::ActivityLog);
         handle_key_event(key(KeyCode::Tab), &mut state, &flag);
         assert_ne!(state.bottom_tab, tab);
+        handle_key_event(key(KeyCode::BackTab), &mut state, &flag);
+        assert_eq!(state.bottom_tab, tab);
         assert_eq!(state.global.status_filter, filter);
         assert_eq!(state.focus_state.focus, Focus::ActivityLog);
         handle_key_event(key(KeyCode::Up), &mut state, &flag);

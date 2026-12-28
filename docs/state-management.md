@@ -12,7 +12,7 @@ reloaded on SIGUSR1.
 
 | Field | Tmux Variable | Update Trigger | Description |
 |-------|--------------|----------------|-------------|
-| `status_filter` | `@sidebar_filter` | User input (left/right key) | Active status filter (All/Running/Background/Waiting/Idle/Error) |
+| `status_filter` | `@sidebar_filter` | Filter click or Tab / Shift+Tab in Agents | Active status filter (All/Running/Background/Waiting/Idle/Error) |
 | `selected_pane_row` | `@sidebar_cursor` | User input (j/k key); tmux write flushed after a short debounce | Cursor position in agent list |
 | `repo_filter` | `@sidebar_repo_filter` | User input (repo popup) | Repository filter (All or specific repo) |
 
@@ -20,7 +20,7 @@ Each field above has a corresponding `last_saved_*` to prevent sync conflicts. W
 
 | Field | Tmux Variable | Update Trigger | Description |
 |-------|--------------|----------------|-------------|
-| `bottom_tab` | `@sidebar_bottom_tab` | Tab click or Shift+Tab | `activity` (default) or `git`, independent of pane focus |
+| `bottom_tab` | `@sidebar_bottom_tab` | Tab click or Tab / Shift+Tab in Activity/Git | `activity` (default) or `git`, independent of pane focus |
 | `scrolls.panes.offset` | `@sidebar_scroll` | Wheel or keyboard navigation past a visible edge | First list line, excluding the fixed header; clamped locally to fit |
 
 ### Per-pane State (keyed by pane ID)
@@ -81,7 +81,7 @@ Per-pane file-based state:
 | `focus_state.focused_pane_id` | Every 1s, plus immediately on user-initiated pane jumps | Currently focused agent pane |
 | `focus_state.sidebar_focused` | Terminal focus events and tmux refresh | Whether the sidebar itself has focus. The active section gets the accent border only while focused. |
 | `focus_state.keyboard_navigation` | On input and focus loss | An explicit keyboard preview overrides the framed panel’s resting highlight. The preview follows the target pane ID across refreshes. Clicks, scrolling, Escape and focus loss restore the local active highlight; loading `@sidebar_cursor` cannot move it. |
-| `focus_state.focus` | On user input | `Panes` routes Tab to the agent filters. `ActivityLog` routes Tab to Activity/Git. Down past the last agent enters the bottom panel only when it exists; Up at the top returns to the list. |
+| `focus_state.focus` | On user input | `Panes` routes Tab / Shift+Tab to the next / previous filter. `ActivityLog` routes both keys to Activity/Git. Down past the last agent enters the bottom panel only when it exists; Up at the top returns to the list. |
 | `focus_state.prev_focused_pane_id` | Every 1s | Previous focused pane ID (for detecting focus changes) |
 | `now` | Every 1s | Current Unix epoch |
 | `scrolls.panes` | On user input / render | Agent list scroll position |

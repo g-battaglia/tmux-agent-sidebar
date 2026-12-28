@@ -83,11 +83,13 @@ t new-session -d -s two -x 240 -y 40 'sleep 90'
 t new-window -dt two 'sleep 90'
 wait_for counts 1
 wait_for all_tabs Git
-# Shift-Tab in a shell window must also update the agent windows.
-t send-keys -t "$(sidebars | tail -1)" BTab
+# Focus bottom content and send Shift-Tab in one batch: detached windows
+# clear their local keyboard focus on the next tmux refresh.
+previous_bottom_tab() { t send-keys -t "$1" -l $'\033[<0;5;34M\033[<0;5;34m\033[Z'; }
+previous_bottom_tab "$(sidebars | tail -1)"
 wait_for all_tabs Activity
 [[ $(t show -gv @sidebar_bottom_tab) == activity ]]
-t send-keys -t "$(sidebars | head -1)" BTab
+previous_bottom_tab "$(sidebars | head -1)"
 wait_for all_tabs Git
 # Verify that a local kill is repaired without toggling other sidebars off.
 t kill-pane -t "$(sidebars | head -1)"
