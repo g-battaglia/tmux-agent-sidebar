@@ -5,7 +5,8 @@ set -euo pipefail
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$PLUGIN_DIR/bin"
 BINARY="$BIN_DIR/tmux-agent-sidebar"
-REPO="hiroppy/tmux-agent-sidebar"
+# Never replace this fork with an upstream binary missing the sync and Pi fixes.
+REPO="g-battaglia/tmux-agent-sidebar"
 action="${1:-}"
 
 function finish {
@@ -102,7 +103,7 @@ function build_from_source() {
         return 1
     fi
 
-    cargo build --release --manifest-path "$PLUGIN_DIR/Cargo.toml"
+    cargo build --locked --release --manifest-path "$PLUGIN_DIR/Cargo.toml"
 
     mkdir -p "$BIN_DIR"
     cp "$PLUGIN_DIR/target/release/tmux-agent-sidebar" "$BINARY"

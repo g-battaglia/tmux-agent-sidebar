@@ -10,6 +10,24 @@
   <a href="https://hiroppy.github.io/tmux-agent-sidebar/features/agent-pane/">Features</a>
 </p>
 
+## Fork: synchronized sidebars
+
+This fork of [hiroppy/tmux-agent-sidebar](https://github.com/hiroppy/tmux-agent-sidebar) adds read-only Pi discovery, synchronized rendering, and optional server-wide sidebar visibility. It includes the liveness and session-label fixes from [#141](https://github.com/hiroppy/tmux-agent-sidebar/pull/141) and [#159](https://github.com/hiroppy/tmux-agent-sidebar/pull/159). The original project documentation follows below.
+
+For this fork, use the following TPM entry **instead** of the upstream entry. Choose **Build from source** in the installer (Rust required); upstream binaries do not contain these changes.
+
+```tmux
+set -g @sidebar_sync on
+set -go @sidebar_visible on
+set -g @sidebar_pulse off
+set -g @sidebar_key_all C-e
+set -g @plugin 'g-battaglia/tmux-agent-sidebar'
+```
+
+Both prefix + `e` and prefix + `Ctrl-e` now toggle every window on the same tmux server. New windows and sessions inherit visibility. `set -go` seeds a fresh server without overriding the current choice on reload. Status and repository filters propagate on the next refresh (normally within a second), including to detached sessions. Clear a repository filter manually if its last agent exits. Run `tmux-agent-sidebar sync` to reconcile visibility without toggling it. `@sidebar_sync` defaults to `off`; when enabled it supersedes `@sidebar_auto_create`.
+
+For a steady running indicator, set `@sidebar_pulse off` and reopen the sidebar. Pi detection uses the foreground command, process tree and terminal title; no Pi hooks are installed. To test a local release build on a private tmux socket, run `bash tests/sync-smoke.sh`.
+
 ## Features
 
 - **Every pane, one view** 
