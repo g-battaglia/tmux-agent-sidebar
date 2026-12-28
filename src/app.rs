@@ -1,4 +1,4 @@
-//! Main application orchestration: prime the [`AppState`], spawn background
+//! Main application orchestration: prime the [`AppState`](crate::state::AppState), spawn background
 //! workers, and run the crossterm event loop. Split out from `src/main.rs` so
 //! the binary entry point only handles CLI arg parsing, signal wiring, and
 //! TUI session setup.

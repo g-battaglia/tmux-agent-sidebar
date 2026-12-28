@@ -3,7 +3,7 @@ use std::time::Instant;
 /// Periodic-refresh bookkeeping. Bundles the wall/monotonic clocks that
 /// gate refresh cadence in `state/refresh.rs` (port scan, filter-bar
 /// debounce, and the "first port scan completed" flag) so they live as
-/// a unit instead of cluttering [`AppState`].
+/// a unit instead of cluttering [`AppState`](crate::state::AppState).
 ///
 /// `session_names` is intentionally NOT here: the polling lives in a
 /// dedicated background thread (`session_poll_loop` in `main.rs`) so the

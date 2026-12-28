@@ -77,7 +77,7 @@ pub struct ClaudePluginStatus {
     /// entry with a non-empty install path.
     pub installed: bool,
     /// True when the plugin is installed AND at least one of the files
-    /// listed in [`EMBEDDED_PLUGIN_FILES`] differs between its cache
+    /// listed in `EMBEDDED_PLUGIN_FILES` differs between its cache
     /// (resolved via `installPath` from the registry) and the copy
     /// embedded in this binary. Only meaningful alongside
     /// `installed: true`; remains `false` for every "not installed"
