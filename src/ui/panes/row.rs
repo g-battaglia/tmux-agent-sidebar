@@ -89,9 +89,14 @@ pub(super) fn render_pane_lines_with_ports(
         && let Some(line) = prompt_row(pane, ctx)
     {
         out.push(line);
-    } else if matches!(pane.status, PaneStatus::Idle) && pane.agent != crate::tmux::AgentType::Pi {
-        // Pi has no hook-backed prompt. Its status dot already shows idle;
-        // adding a placeholder on every pause would move all following rows.
+    } else if matches!(pane.status, PaneStatus::Idle)
+        && pane.agent != crate::tmux::AgentType::Pi
+        && !(pane.agent == crate::tmux::AgentType::Codex
+            && pane.current_command == crate::tmux::CODEX_AGENT
+            && pane.session_id.is_none())
+    {
+        // Hook-free agents already have an idle dot. Inserting a placeholder
+        // on every pause would move all following rows.
         out.push(idle_hint_row(ctx));
     }
     out

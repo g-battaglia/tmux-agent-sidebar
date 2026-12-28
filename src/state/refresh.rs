@@ -78,7 +78,7 @@ impl AppState {
         for (pane, _) in groups.iter_mut().flat_map(|group| &mut group.panes) {
             match previous.get(pane.pane_id.as_str()) {
                 Some(old) if old.agent == pane.agent && old.session_id == pane.session_id => {
-                    // Pi titles come from the live pane, not a cached session ID.
+                    // Hook-free titles come from the live pane, not a cached session ID.
                     if pane.session_id.is_some() {
                         pane.session_name.clone_from(&old.session_name);
                     }
@@ -212,8 +212,11 @@ impl AppState {
     fn refresh_session_names(&mut self) {
         for group in &mut self.repo_groups {
             for (pane, _) in &mut group.panes {
-                // Pi reports its name via the live pane title, not the session cache.
-                if pane.agent == tmux::AgentType::Pi {
+                // Read-only discovery refreshes the title on each tmux poll.
+                // Hook-backed Codex sessions with an ID still use the cache.
+                if pane.agent == tmux::AgentType::Pi
+                    || (pane.agent == tmux::AgentType::Codex && pane.session_id.is_none())
+                {
                     continue;
                 }
                 if let Some(sid) = &pane.session_id
@@ -1241,6 +1244,26 @@ mod tests {
         let mut state = state_with_panes(vec![pane]);
         state.refresh_session_names();
         assert_eq!(state.repo_groups[0].panes[0].0.session_name, "pi · editor");
+    }
+
+    /// A live Codex title must survive a cache refresh and follow later renames.
+    #[test]
+    fn codex_discovery_keeps_live_thread_title() {
+        let mut pane = test_pane("%1");
+        pane.agent = AgentType::Codex;
+        pane.session_name = "codex · first".into();
+        let mut state = state_with_panes(vec![pane.clone()]);
+        state.refresh_session_names();
+        assert_eq!(
+            state.repo_groups[0].panes[0].0.session_name,
+            "codex · first"
+        );
+        pane.session_name = "codex · second".into();
+        state.apply_session_snapshot(false, test_session(vec![pane]));
+        assert_eq!(
+            state.repo_groups[0].panes[0].0.session_name,
+            "codex · second"
+        );
     }
 
     #[test]

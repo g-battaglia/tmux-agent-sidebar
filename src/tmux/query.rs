@@ -40,7 +40,7 @@ pub(super) mod pane_line_field {
     pub const PANE_STATUS: usize = 1; // absolute 7  (@pane_status)
     pub const PANE_ATTENTION: usize = 2; // absolute 8  (@pane_attention)
     pub const AGENT: usize = 3; // absolute 9  (@pane_agent)
-    /// Terminal title, used only after verifying a live Pi process.
+    /// Terminal title, used only after verifying a live agent process.
     pub const TITLE: usize = 4;
     pub const PANE_CURRENT_PATH: usize = 5; // absolute 11 (pane_current_path)
     pub const PANE_CURRENT_COMMAND: usize = 6; // absolute 12
@@ -59,8 +59,8 @@ pub(super) mod pane_line_field {
     pub const SESSION_ID: usize = 19; // absolute 25 (@pane_session_id)
     pub const SIDEBAR_SPAWNED: usize = 20; // absolute 26 (@agent-sidebar-spawned)
     pub const BG_CMD: usize = 21; // absolute 27 (@pane_bg_cmd)
-    /// Optional status hint for foreground Node/Pi panes without hooks.
-    pub const PI_STATUS: usize = 22;
+    /// Optional status hint for unregistered interactive agents.
+    pub const DISCOVERY_STATUS: usize = 22;
     /// Minimum number of fields the pane-line suffix must contain.
     /// Equals `session_line_field::MIN_FIELDS - PANE_LINE_OFFSET`.
     pub const MIN_FIELDS: usize = 22;
@@ -100,10 +100,17 @@ fn pane_format() -> String {
         q(SPAWNED_OPTION),
         q(PANE_BG_CMD),
         // Ask tmux for a status hint, never for the contents of the pane.
-        // Pi's editor shows a spinner during a turn and ⏸ on a blocking prompt.
+        // Require a Codex TUI signal as well as the foreground command: CLI
+        // utilities and app-server daemons are not interactive agent panes.
+        // Inline mode (--no-alt-screen) also has the composer or interrupt hint.
         concat!(
-            "#{?#{@pane_agent},,#{?#{m/r:^(node|pi)$,#{pane_current_command}},",
-            "#{?#{C/r:^⏸ },waiting,#{?#{C/r:^── [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] },running,idle}},}}"
+            "#{?#{@pane_agent},,",
+            "#{?#{==:#{pane_current_command},codex},",
+            "#{?#{||:#{alternate_on},#{C/r:^› |esc to interrupt}},",
+            "#{?#{C/r:Would you like to (run|make|allow)},waiting,",
+            "#{?#{C/r:esc to interrupt},running,idle}},},",
+            "#{?#{m/r:^(node|pi)$,#{pane_current_command}},",
+            "#{?#{C/r:^⏸ },waiting,#{?#{C/r:^── [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] },running,idle}},}}}"
         )
         .to_owned(),
     ]
@@ -266,36 +273,56 @@ pub(crate) fn parse_pane_line(line: &str) -> Option<PaneInfo> {
     parse_pane_fields_with_processes(&parts, None)
 }
 
-/// Recognize unregistered Pi panes without writing persistent tmux options.
-/// A terminal title alone is not proof: shells can retain it after Pi exits.
-fn pi_candidate(fields: &[String]) -> bool {
-    fields[pane_line_field::AGENT].is_empty()
-        && fields[pane_line_field::PANE_ROLE] != "sidebar"
-        && fields
-            .get(pane_line_field::PI_STATUS)
-            .is_some_and(|hint| !hint.is_empty())
-}
-
-/// Build a read-only Pi row from the same process snapshot used for port checks.
-/// Do not inherit prompts, session IDs or activity flags from an earlier agent.
-fn pi_pane(fields: &[String], processes: &ProcessSnapshot) -> Option<PaneInfo> {
-    let pid = fields[pane_line_field::PANE_PID].parse().ok()?;
-    if !processes.tree_has_agent(&[pid], &AgentType::Pi) {
+/// Return a candidate only for an interactive foreground command without hooks.
+/// A terminal title alone is not proof: shells can retain it after an agent exits.
+fn discovery_candidate(fields: &[String]) -> Option<AgentType> {
+    if !fields[pane_line_field::AGENT].is_empty()
+        || fields[pane_line_field::PANE_ROLE] == "sidebar"
+        || fields.get(pane_line_field::DISCOVERY_STATUS)?.is_empty()
+    {
         return None;
     }
-    let session_name = fields[pane_line_field::TITLE]
-        .strip_prefix("π - ")
-        .filter(|title| !title.is_empty())
-        .map(|title| format!("pi · {title}"))
-        .unwrap_or_default();
+    match fields[pane_line_field::PANE_CURRENT_COMMAND].as_str() {
+        CODEX_AGENT => Some(AgentType::Codex),
+        "node" | "pi" => Some(AgentType::Pi),
+        _ => None,
+    }
+}
+
+/// Use only known title formats, never a previous shell's arbitrary title.
+fn discovered_title(agent: &AgentType, title: &str) -> String {
+    let name = match agent {
+        AgentType::Pi => title.strip_prefix("π - "),
+        // Codex CLI uses "thread title | working directory".
+        AgentType::Codex => title.rsplit_once(" | ").map(|(thread, _)| thread),
+        _ => None,
+    };
+    name.map(str::trim)
+        .filter(|name| !name.is_empty() && !name.eq_ignore_ascii_case(agent.label()))
+        .map(|name| format!("{} · {name}", agent.label()))
+        .unwrap_or_default()
+}
+
+/// Verify the pane's own process tree and build a read-only row. Never inherit
+/// prompts, session IDs or activity flags from an earlier agent in this pane.
+fn discovered_pane(
+    fields: &[String],
+    processes: &ProcessSnapshot,
+    agent: AgentType,
+) -> Option<PaneInfo> {
+    let pid = fields[pane_line_field::PANE_PID].parse().ok()?;
+    if !processes.tree_has_agent(&[pid], &agent) {
+        return None;
+    }
+    let session_name = discovered_title(&agent, &fields[pane_line_field::TITLE]);
     Some(PaneInfo {
-        agent: AgentType::Pi,
+        agent,
         pane_id: fields[pane_line_field::PANE_ID].clone(),
         pane_active: fields[pane_line_field::PANE_ACTIVE] == "1",
         pane_pid: Some(pid),
         path: fields[pane_line_field::PANE_CURRENT_PATH].clone(),
         current_command: fields[pane_line_field::PANE_CURRENT_COMMAND].clone(),
-        status: PaneStatus::from_label(&fields[pane_line_field::PI_STATUS]),
+        status: PaneStatus::from_label(&fields[pane_line_field::DISCOVERY_STATUS]),
         session_name,
         session_id: None,
         attention: false,
@@ -323,8 +350,8 @@ fn parse_pane_fields_with_processes(
         return None;
     }
 
-    if pi_candidate(parts) {
-        return pi_pane(parts, process_snapshot?);
+    if let Some(agent) = discovery_candidate(parts) {
+        return discovered_pane(parts, process_snapshot?, agent);
     }
     let agent = AgentType::from_label(&parts[pane_line_field::AGENT])?;
     let current_command = parts[pane_line_field::PANE_CURRENT_COMMAND].as_str();
@@ -501,7 +528,7 @@ fn pane_output_needs_process_snapshot(all_panes_output: &str) -> bool {
             return false;
         }
         let pane_fields = &parts[session_line_field::PANE_LINE_OFFSET..];
-        pi_candidate(pane_fields)
+        discovery_candidate(pane_fields).is_some()
             || AgentType::from_label(&pane_fields[pane_line_field::AGENT])
                 .is_some_and(|agent| matches!(agent, AgentType::Codex | AgentType::OpenCode))
     })
@@ -885,6 +912,46 @@ mod tests {
         assert_eq!(pane.session_name, "pi · project");
         assert_eq!(pane.path, "/home/user/project");
         assert!(pane.prompt.is_empty());
+    }
+
+    /// A direct Codex CLI child of a shell is visible even if no hook has run.
+    /// A daemon outside the pane or a leftover title must never suffice.
+    #[test]
+    fn codex_discovery_checks_the_pane_tree_and_prefers_hooks() {
+        let mut fields = full_fields();
+        fields[pane_line_field::AGENT] = "";
+        fields[pane_line_field::PANE_CURRENT_COMMAND] = "codex";
+        fields[pane_line_field::TITLE] = r"Fix tests \| project";
+        fields.push("idle");
+        let line = format!("main|@1|1|app|1|1|{}", make_pane_line(&fields));
+        assert!(pane_output_needs_process_snapshot(&line));
+        let daemon = process_snapshot("456 1 codex codex app-server\n");
+        assert!(finalize_sessions(build_session_hierarchy(&line, Some(&daemon)).0).is_empty());
+        let live = process_snapshot("456 12345 /opt/bin/codex /opt/bin/codex --full-auto\n");
+        let (mut sessions, pids) = build_session_hierarchy(&line, Some(&live));
+        resolve_codex_permission_modes(&mut sessions, &pids, &live);
+        let sessions = finalize_sessions(sessions);
+        let pane = &sessions[0].windows[0].panes[0];
+        assert_eq!(pane.agent, AgentType::Codex);
+        assert_eq!(pane.status, PaneStatus::Idle);
+        assert_eq!(pane.session_name, "codex · Fix tests");
+        assert_eq!(pane.permission_mode, PermissionMode::Auto);
+        assert_eq!(pane.path, "/home/user/project");
+        assert!(pane.prompt.is_empty());
+        assert!(pane.session_id.is_none());
+
+        fields[pane_line_field::DISCOVERY_STATUS] = "";
+        assert!(!pane_output_needs_process_snapshot(&format!(
+            "main|@1|1|app|1|1|{}",
+            make_pane_line(&fields)
+        )));
+        fields[pane_line_field::DISCOVERY_STATUS] = "idle";
+        fields[pane_line_field::AGENT] = "codex";
+        let hooked =
+            parse_pane_fields_with_processes(&field_strings(&fields), Some(&live)).unwrap();
+        assert_eq!(hooked.status, PaneStatus::Running);
+        assert_eq!(hooked.prompt, "fix the bug");
+        assert_eq!(hooked.path, "/custom/cwd");
     }
 
     #[test]
