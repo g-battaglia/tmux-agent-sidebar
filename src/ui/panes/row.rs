@@ -10,7 +10,7 @@ mod ctx;
 mod status;
 
 use body::{
-    background_hint_row, idle_hint_row, prompt_rows, subagent_rows, task_progress_row,
+    background_hint_row, idle_hint_row, prompt_row, subagent_rows, task_progress_row,
     wait_reason_row,
 };
 use branch::branch_ports_row;
@@ -85,8 +85,10 @@ pub(super) fn render_pane_lines_with_ports(
     if let Some(cmd) = pane.bg_shell_cmd.as_deref() {
         out.push(background_hint_row(ctx, cmd));
     }
-    if !pane.prompt.is_empty() {
-        out.extend(prompt_rows(pane, ctx));
+    if !pane.prompt.is_empty()
+        && let Some(line) = prompt_row(pane, ctx)
+    {
+        out.push(line);
     } else if matches!(pane.status, PaneStatus::Idle) {
         out.push(idle_hint_row(ctx));
     }
@@ -528,8 +530,9 @@ mod tests {
         );
     }
 
+    /// Ordinary prompts replace the idle hint with one short preview.
     #[test]
-    fn render_pane_lines_wraps_prompt_when_present() {
+    fn render_pane_lines_previews_prompt_when_present() {
         let theme = ColorTheme::default();
         let pane = pane(
             PermissionMode::BypassPermissions,
@@ -661,12 +664,13 @@ mod tests {
 
         assert!(lines.len() >= 2);
         let response_line = line_text(&lines[1]);
-        assert!(response_line.contains("▷"));
+        assert!(response_line.contains("↳"));
         assert!(response_line.contains("Task completed successfully"));
     }
 
+    /// A reply uses exactly one line and stops before the first word that won't fit.
     #[test]
-    fn render_pane_lines_response_uses_char_wrap() {
+    fn render_pane_lines_response_stops_at_word_boundary() {
         let theme = ColorTheme::default();
         let p = pane_with_response(
             PermissionMode::Default,
@@ -688,12 +692,8 @@ mod tests {
             0,
         );
 
-        assert!(lines.len() >= 2);
-        let first = line_text(&lines[1]);
-        assert!(first.contains("▷"));
-        // char-wrap must not trim inter-word spaces like word-wrap does
-        let second = line_text(&lines[2]);
-        assert!(!second.starts_with("│  ghijk"));
+        assert_eq!(lines.len(), 2);
+        assert_eq!(line_text(&lines[1]).trim_end(), "  ↳ abcdef ghijk…");
     }
 
     #[test]
@@ -716,7 +716,7 @@ mod tests {
 
         assert!(lines.len() >= 2);
         let prompt_line = line_text(&lines[1]);
-        assert!(!prompt_line.contains("▷"));
+        assert!(!prompt_line.contains("↳"));
         assert!(prompt_line.contains("fix the bug"));
     }
 
@@ -1144,28 +1144,17 @@ mod tests {
         );
     }
 
+    /// Ordinary prompts keep the same left inset as replies without a reply arrow.
     #[test]
-    fn prompt_rows_indents_continuation_lines() {
+    fn prompt_preview_is_indented_once() {
         let theme = ColorTheme::default();
         let ctx = test_ctx(&theme, 20, false);
-        let mut p = pane(
+        let p = pane(
             PermissionMode::Default,
             PaneStatus::Running,
             "aaaa bbbb cccc dddd eeee",
         );
-        p.prompt_is_response = false;
-        let lines = prompt_rows(&p, &ctx);
-        assert!(
-            lines.len() >= 2,
-            "expected prompt to wrap across multiple lines"
-        );
-        for line in &lines {
-            let text = line_text(line);
-            // Each line starts with marker(1) + space(1) + indent(2) = "    " for non-selected.
-            assert!(
-                text.starts_with("    "),
-                "each wrapped line should carry the left padding, got: {text}"
-            );
-        }
+        let line = prompt_row(&p, &ctx).unwrap();
+        assert_eq!(line_text(&line).trim_end(), "    aaaa bbbb cccc…");
     }
 }

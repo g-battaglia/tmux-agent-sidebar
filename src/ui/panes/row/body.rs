@@ -5,9 +5,7 @@ use ratatui::{
 
 use super::ctx::RowCtx;
 use crate::tmux::PaneStatus;
-use crate::ui::text::{
-    display_width, truncate_to_width, wait_reason_label, wrap_text, wrap_text_char,
-};
+use crate::ui::text::{display_width, truncate_to_width, wait_reason_label};
 
 pub(super) fn task_progress_row(
     task_progress: Option<&crate::activity::TaskProgress>,
@@ -120,54 +118,77 @@ pub(super) fn background_hint_row(ctx: &RowCtx, cmd: &str) -> Line<'static> {
     )
 }
 
-pub(super) fn prompt_rows(pane: &crate::tmux::PaneInfo, ctx: &RowCtx) -> Vec<Line<'static>> {
-    let theme = ctx.theme;
-    let is_response = pane.prompt_is_response;
-    let prompt_color = if ctx.active {
-        theme.text_active
-    } else {
-        theme.text_inactive
-    };
-    let wrap_width = ctx.inner_width.saturating_sub(2);
-    let wrapped = if is_response {
-        wrap_text_char(&pane.prompt, wrap_width, 3)
-    } else {
-        wrap_text(&pane.prompt, wrap_width, 3)
-    };
-
-    let mut out = Vec::with_capacity(wrapped.len());
-    for (li, wl) in wrapped.iter().enumerate() {
-        if is_response && li == 0 {
-            let arrow_color = theme.response_arrow;
-            let text_dw = 2 + display_width(wl); // "▷ " width
-            out.push(ctx.row_line(
-                vec![
-                    Span::styled(
-                        "▷ ",
-                        ctx.apply_bg(
-                            Style::default()
-                                .fg(arrow_color)
-                                .add_modifier(Modifier::BOLD),
-                        ),
-                    ),
-                    Span::styled(wl.clone(), ctx.apply_bg(Style::default().fg(prompt_color))),
-                ],
-                text_dw,
-            ));
+/// Remove paired Markdown emphasis without stripping literal operators or glob patterns.
+fn plain_preview(text: &str) -> String {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("**") {
+        plain.push_str(before);
+        if let Some((bold, tail)) = after.split_once("**")
+            && !bold.is_empty()
+            && !bold.starts_with(char::is_whitespace)
+            && !bold.ends_with(char::is_whitespace)
+            && !bold.starts_with('/')
+        {
+            plain.push_str(bold);
+            rest = tail;
         } else {
-            let indent = "  ";
-            let text = format!("{}{}", indent, wl);
-            let text_dw = display_width(&text);
-            out.push(ctx.row_line(
-                vec![Span::styled(
-                    text,
-                    ctx.apply_bg(Style::default().fg(prompt_color)),
-                )],
-                text_dw,
-            ));
+            plain.push_str("**");
+            rest = after;
         }
     }
-    out
+    plain.push_str(rest);
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Fit one preview in terminal cells, breaking only an oversized first word.
+fn preview_text(text: &str, width: usize) -> String {
+    let plain = plain_preview(text);
+    if display_width(&plain) <= width {
+        return plain;
+    }
+    let mut used = 0;
+    let mut end = 0;
+    for word in plain.split_whitespace() {
+        let gap = usize::from(end > 0);
+        used += gap + display_width(word);
+        if used >= width {
+            break; // Reserve one cell for the ellipsis.
+        }
+        end += gap + word.len();
+    }
+    if end == 0 {
+        // Also covers unspaced scripts, e.g. Japanese, and very narrow panes.
+        return truncate_to_width(&plain, width);
+    }
+    format!("{}…", &plain[..end])
+}
+
+/// Keep prompts and replies to one line so a long reply cannot move later agents.
+pub(super) fn prompt_row(pane: &crate::tmux::PaneInfo, ctx: &RowCtx) -> Option<Line<'static>> {
+    let preview = preview_text(&pane.prompt, ctx.inner_width.saturating_sub(2));
+    if preview.is_empty() {
+        return None;
+    }
+    let text_color = if ctx.active {
+        ctx.theme.text_active
+    } else {
+        ctx.theme.text_inactive
+    };
+    // Distinguish a reply from the active agent's right-pointing cursor.
+    let prefix = if pane.prompt_is_response {
+        Span::styled(
+            "↳ ",
+            Style::default()
+                .fg(ctx.theme.response_arrow)
+                .add_modifier(Modifier::BOLD),
+        )
+    } else {
+        Span::raw("  ")
+    };
+    let width = 2 + display_width(&preview);
+    let text = Span::styled(preview, ctx.apply_bg(Style::default().fg(text_color)));
+    Some(ctx.row_line(vec![prefix, text], width))
 }
 
 pub(super) fn idle_hint_row(ctx: &RowCtx) -> Line<'static> {
@@ -185,4 +206,40 @@ pub(super) fn idle_hint_row(ctx: &RowCtx) -> Line<'static> {
         )],
         text_dw,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The 37-column sidebar reserves four cells for the marker and reply indent.
+    #[test]
+    fn previews_italian_replies_without_broken_words() {
+        let text = "Il problema residuo nel progetto è risolto. **Tutti i test** sono superati.";
+        assert_eq!(preview_text(text, 33), "Il problema residuo nel progetto…");
+        assert_eq!(
+            preview_text("  **Già fatto**\n\tcon cura ", 18),
+            "Già fatto con cura"
+        );
+        assert_eq!(preview_text("**Già fatto** con cura", 12), "Già fatto…");
+    }
+
+    /// Preserve literal syntax in prompts rather than interpreting it as emphasis.
+    #[test]
+    fn previews_keep_globs_and_operators() {
+        for text in ["src/**/*.rs", "2 ** 3 ** 4", "**/*.py **/*.rs", "a < b"] {
+            assert_eq!(preview_text(text, 33), text);
+        }
+    }
+
+    /// Paths and unspaced text must still fit, even in a one-cell preview.
+    #[test]
+    fn previews_respect_terminal_cell_width() {
+        for (width, expected) in [(0, ""), (1, "…"), (5, "東京…"), (6, "東京都")] {
+            assert_eq!(preview_text("東京都", width), expected);
+        }
+        assert_eq!(preview_text("/long/path/item", 7), "/long/…");
+        assert_eq!(preview_text("a b c", 4), "a b…");
+        assert_eq!(preview_text("a b c", 5), "a b c");
+    }
 }

@@ -14,7 +14,7 @@
 
 This fork of [hiroppy/tmux-agent-sidebar](https://github.com/hiroppy/tmux-agent-sidebar) adds read-only Pi discovery, synchronized rendering, and optional server-wide sidebar visibility. It includes the liveness and session-label fixes from [#141](https://github.com/hiroppy/tmux-agent-sidebar/pull/141) and [#159](https://github.com/hiroppy/tmux-agent-sidebar/pull/159). The original project documentation follows below.
 
-The `▸` pointer marks the active agent in this window. The dot shows its status, and the gray background is the keyboard cursor. A Git branch (such as `main`) is metadata, not another selection. Navigating reveals the target once; refreshes leave manual scrolling alone.
+The `▸` pointer marks the active agent in this window. The dot shows its status, and the gray background is the keyboard cursor. A Git branch (such as `main`) is metadata, not another selection. Prompts and replies are one-line previews; `↳` marks a reply and `…` means the preview is truncated. Navigating reveals the target once; refreshes leave manual scrolling alone.
 
 For this fork, use the following TPM entry **instead** of the upstream entry. Choose **Build from source** in the installer (Rust required); upstream binaries do not contain these changes.
 

@@ -276,10 +276,9 @@ fn snapshot_agent_with_japanese_prompt_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●1  ◎0  ◐0  ○0  ✕0
     ⓘ                        — ▾
+    project
     ▸ ● claude
-        こ れ っ て 今 1時 間 経 っ て い
-        る け ど 、 起 動 し て 確 認 し て
-        も 問 題 な い ？
+        こ れ っ て 今 1時 間 経 っ て い …
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -599,8 +598,9 @@ fn snapshot_activity_log_long_label_ui() {
     ");
 }
 
+/// Even a long prompt should take only one row below its title.
 #[test]
-fn snapshot_prompt_wrapping_ui() {
+fn snapshot_prompt_preview_ui() {
     let mut pane = make_pane(AgentType::Claude, PaneStatus::Idle);
     pane.prompt =
         "Please fix the authentication bug in the login flow that causes users to be logged out"
@@ -623,10 +623,9 @@ fn snapshot_prompt_wrapping_ui() {
     insta::assert_snapshot!(output, @r"
      ≡1  ●0  ◎0  ◐0  ○1  ✕0
     ⓘ                        — ▾
+    project
     ▸ ○ claude
-        Please fix the
-        authentication bug in
-        the login flow that cau…
+        Please fix the…
     ╭ Activity │ Git ──────────╮
     │      No activity yet     │
     ╰──────────────────────────╯
@@ -978,8 +977,7 @@ fn snapshot_response_japanese_ui() {
     ⓘ                          — ▾
     project
     ▸ ○ claude
-      ▷ 修 正 が 完 了 し ま し た 。 テ ス ト
-        も 全 て 通 っ て い ま す 。
+      ↳ 修 正 が 完 了 し ま し た 。 テ ス …
     ╭ Activity │ Git ────────────╮
     │       No activity yet      │
     ╰────────────────────────────╯
@@ -1103,6 +1101,43 @@ fn snapshot_accept_edits_badge_ui() {
     ");
 }
 
+/// The next agent stays on the same row when a short reply becomes a long one.
+#[test]
+fn snapshot_reply_keeps_the_next_agent_in_place() {
+    let mut first = make_pane(AgentType::Claude, PaneStatus::Idle);
+    first.prompt_is_response = true;
+    first.prompt = "OK".into();
+    let mut second = make_pane(AgentType::Codex, PaneStatus::Running);
+    second.pane_id = "%2".into();
+    let mut group = make_repo_group("project", vec![first, second]);
+    group.panes[0].1.branch = Some("main".into());
+    let mut state = make_state_with_groups(vec![group]);
+    state.bottom_panel_height = 0;
+    state.focus_state.sidebar_focused = false;
+    insta::assert_snapshot!(render_to_string(&mut state, 37, 7), @r"
+     ≡2  ●1  ◎0  ◐0  ○1  ✕0
+    ⓘ                                 — ▾
+    project
+    ▸ ○ claude
+        main
+      ↳ OK
+      ● codex
+    ");
+    let rows = state.layout.line_to_row.clone();
+    state.repo_groups[0].panes[0].0.prompt =
+        "Il **problema** residuo nel progetto è risolto.\nIl testo continua qui.".into();
+    insta::assert_snapshot!(render_to_string(&mut state, 37, 7), @r"
+     ≡2  ●1  ◎0  ◐0  ○1  ✕0
+    ⓘ                                 — ▾
+    project
+    ▸ ○ claude
+        main
+      ↳ Il problema residuo nel progetto…
+      ● codex
+    ");
+    assert_eq!(state.layout.line_to_row, rows);
+}
+
 #[test]
 fn snapshot_response_with_branch_ui() {
     let mut pane = make_pane(AgentType::Claude, PaneStatus::Idle);
@@ -1127,7 +1162,7 @@ fn snapshot_response_with_branch_ui() {
     project                          +
     ▸ ○ claude
         feature/ui-v2
-      ▷ Done. All tests are green.
+      ↳ Done. All tests are green.
     ╭ Activity │ Git ────────────────╮
     │         No activity yet        │
     ╰────────────────────────────────╯
